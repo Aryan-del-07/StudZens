@@ -62,7 +62,7 @@ const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 const isValidPhone = (phone: string) => /^[0-9]{10}$/.test(phone);
 
 export default function LoginPage() {
- const [mode] = useState<'login' | 'signup'>('login');
+ const [mode, setMode] = useState<'login' | 'signup'>('login');
  const [name, setName] = useState('');
  const [email, setEmail] = useState('');
  const [phone, setPhone] = useState('');
@@ -104,12 +104,12 @@ export default function LoginPage() {
 
    if (!email || !isValidEmail(email)) return;
    if (!password) return;
+   if (mode === 'signup' && !name) return;
 
    setLoading(true);
 
    try {
      if (mode === 'signup') {
-       if (!name) return;
        await registerWithApi(email, name, password);
        navigate('/onboarding');
      } else {
@@ -144,7 +144,7 @@ export default function LoginPage() {
     setLoading(true);
     setFormError('');
     try {
-      const loggedInUser = await googleLoginWithApi('student@studzens.com', 'Aarav Sharma');
+      const loggedInUser = await googleLoginWithApi();
       redirectAfterLogin(loggedInUser);
     } catch (err: any) {
       setFormError(err.message || 'Google sign-in failed. Please try again.');
@@ -322,6 +322,21 @@ export default function LoginPage() {
  </svg>
  Google
  </button>
+
+ <p className="text-center text-sm text-gray-500 pt-2">
+ {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+ <button
+ type="button"
+ onClick={() => {
+   setMode(m => (m === 'login' ? 'signup' : 'login'));
+   setFormError('');
+   setTouched({});
+ }}
+ className="text-blue-600 font-semibold hover:text-blue-700 transition-colors"
+ >
+ {mode === 'login' ? 'Sign up' : 'Sign in'}
+ </button>
+ </p>
  </form>
  </div>
  </div>

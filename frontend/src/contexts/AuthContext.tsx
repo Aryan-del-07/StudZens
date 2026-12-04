@@ -1,11 +1,21 @@
 /**
- * AuthContext.tsx — Authentication Context with DRF JWT API Integration
+ * AuthContext.tsx — Authentication Context with Firebase Auth & Firestore User Profiles
  */
 
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api } from '../services/api';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db, googleProvider } from '../firebase';
 
 export interface AuthUser {
   id: string;
@@ -27,14 +37,83 @@ interface AuthContextType {
   isLoading: boolean;
   hasCompletedOnboarding: boolean;
   loginWithApi: (email: string, password: string) => Promise<AuthUser>;
-  googleLoginWithApi: (email: string, name: string) => Promise<AuthUser>;
+  googleLoginWithApi: () => Promise<AuthUser>;
   registerWithApi: (email: string, name: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   completeOnboarding: () => void;
   refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function mapFirebaseAuthError(err: any): Error {
+  const code = err?.code || '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+      return new Error('Invalid email or password. Please check your credentials.');
+    case 'auth/email-already-in-use':
+      return new Error('An account with this email already exists.');
+    case 'auth/weak-password':
+      return new Error('Password should be at least 6 characters.');
+    case 'auth/invalid-email':
+      return new Error('Please enter a valid email address.');
+    case 'auth/popup-closed-by-user':
+      return new Error('Google sign-in was cancelled.');
+    case 'auth/unauthorized-domain':
+      return new Error('This domain is not authorized in Firebase Authentication settings.');
+    default:
+      return new Error(err?.message || 'Authentication failed. Please try again.');
+  }
+}
+
+async function ensureUserDoc(fbUser: FirebaseUser, fallbackName?: string): Promise<AuthUser> {
+  const name = fbUser.displayName || fallbackName || 'Student';
+  const email = (fbUser.email || '').toLowerCase();
+  const defaultProfile = {
+    target_stream: '',
+    target_year: 2026,
+    city: '',
+    state: '',
+  };
+
+  try {
+    const userRef = doc(db, 'users', fbUser.uid);
+    const snap = await getDoc(userRef);
+
+    if (snap.exists()) {
+      const data = snap.data();
+      return {
+        id: fbUser.uid,
+        name: data.name || name,
+        email: data.email || email,
+        role: data.role === 'ADMIN' || data.role === 'admin' ? 'admin' : 'student',
+        avatar: fbUser.photoURL || undefined,
+        profile: data.profile || {},
+      };
+    }
+
+    await setDoc(userRef, {
+      email,
+      name,
+      role: 'STUDENT',
+      profile: defaultProfile,
+      created_at: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('Firestore user profile sync skipped:', err);
+  }
+
+  return {
+    id: fbUser.uid,
+    name,
+    email,
+    role: 'student',
+    avatar: fbUser.photoURL || undefined,
+    profile: defaultProfile,
+  };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -44,25 +123,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const refreshUser = async () => {
-    const token = localStorage.getItem('access_token');
-    if (!token) {
+    const current = auth.currentUser;
+    if (!current) {
       setUser(null);
       setIsLoading(false);
       return;
     }
-
     try {
-      const userData = await api.auth.me();
-      setUser({
-        id: userData.id,
-        name: userData.name,
-        email: userData.email,
-        role: userData.role === 'ADMIN' ? 'admin' : 'student',
-        profile: userData.profile,
-      });
+      const authUser = await ensureUserDoc(current);
+      setUser(authUser);
     } catch {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
       setUser(null);
     } finally {
       setIsLoading(false);
@@ -70,46 +140,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    refreshUser();
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setUser(null);
+        setIsLoading(false);
+        return;
+      }
+      try {
+        const authUser = await ensureUserDoc(fbUser);
+        setUser(authUser);
+      } catch {
+        setUser(null);
+      } finally {
+        setIsLoading(false);
+      }
+    });
+    return () => unsubscribe();
   }, []);
 
   const loginWithApi = async (email: string, password: string): Promise<AuthUser> => {
-    const tokens = await api.auth.login(email, password);
-    localStorage.setItem('access_token', tokens.access);
-    localStorage.setItem('refresh_token', tokens.refresh);
-    await refreshUser();
-    // Return the user from the token payload directly so callers don't race state
-    const role = tokens.user?.role === 'ADMIN' ? 'admin' : 'student';
-    return {
-      id: tokens.user?.id ?? '',
-      name: tokens.user?.name ?? '',
-      email: tokens.user?.email ?? email,
-      role: role as AuthUser['role'],
-    };
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const authUser = await ensureUserDoc(cred.user);
+      setUser(authUser);
+      return authUser;
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
   };
 
-  const googleLoginWithApi = async (email: string, name: string): Promise<AuthUser> => {
-    const res = await api.auth.googleLogin(email, name);
-    localStorage.setItem('access_token', res.access);
-    localStorage.setItem('refresh_token', res.refresh);
-    await refreshUser();
-    const role = res.user?.role === 'ADMIN' ? 'admin' : 'student';
-    return {
-      id: res.user?.id ?? '',
-      name: res.user?.name ?? name,
-      email: res.user?.email ?? email,
-      role: role as AuthUser['role'],
-    };
+  const googleLoginWithApi = async (): Promise<AuthUser> => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const authUser = await ensureUserDoc(cred.user);
+      setUser(authUser);
+      return authUser;
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
   };
 
   const registerWithApi = async (email: string, name: string, password: string) => {
-    await api.auth.register(email, name, password);
-    await loginWithApi(email, password);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      const authUser = await ensureUserDoc(cred.user, name.trim());
+      setUser(authUser);
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
   };
 
-  const logout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
+  const logout = async () => {
+    await signOut(auth);
     setUser(null);
   };
 

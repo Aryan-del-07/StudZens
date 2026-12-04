@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { api } from '../services/api';
+import { auth } from '../firebase';
 
 export type FitType = 'Dream' | 'Target' | 'Safe' | 'Uncategorized';
 
@@ -33,7 +34,7 @@ export function BookmarkProvider({ children }: { children: ReactNode }) {
       return [...prev, { collegeId, fit, savedAt: new Date().toISOString() }];
     });
 
-    if (localStorage.getItem('access_token')) {
+    if (auth.currentUser) {
       const categoryMap: Record<string, string> = { Dream: 'Dream', Target: 'Target', Safe: 'Safety', Uncategorized: 'Target' };
       api.bookmarks.add(collegeId, categoryMap[fit] || 'Target').catch(() => {});
     }

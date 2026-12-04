@@ -1,212 +1,331 @@
 import { useState, useEffect } from 'react';
-import { 
-  ShieldCheck, Building2, Users, BookOpen, Star, 
-  Plus, ExternalLink, RefreshCw, Trash2, Search, CheckCircle2, AlertCircle
+import {
+  ShieldCheck, Building2, Users, BookOpen, Star,
+  Plus, Trash2, Search, RefreshCw, X, ExternalLink,
+  TrendingUp, MessageSquare, Bookmark
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 
+// ─── types ───────────────────────────────────────────────────────────────────
+interface PlatformStats {
+  total_users: number; students: number; admins: number;
+  total_colleges: number; tier_counts: Record<string, number>;
+  total_reviews: number; total_bookmarks: number;
+}
+interface College { id: string; name: string; city: string; state: string; tier: string; nirf_rank: number | null; avg_package_lpa: number | null; annual_fee_lpa: number | null; ownership: string; }
+
+// ─── Add College form defaults ───────────────────────────────────────────────
+const BLANK_FORM = { name: '', short_name: '', city: '', state: '', tier: 'TIER_1', ownership: 'GOVERNMENT', nirf_rank: '', avg_package_lpa: '', annual_fee_lpa: '', established_year: '', website: '' };
+
 export default function AdminDashboardPage() {
-  const { user } = useAuth();
-  const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
-  const [stats, setStats] = useState<any>(null);
-  const [colleges, setColleges] = useState<any[]>([]);
+  const [stats, setStats] = useState<PlatformStats | null>(null);
+  const [colleges, setColleges] = useState<College[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [search, setSearch] = useState('');
 
-  const loadData = async () => {
+  // Add modal
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState(BLANK_FORM);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  // Delete confirm
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const load = async () => {
     setLoading(true);
     try {
-      const statsRes = await api.colleges.stats();
-      setStats(statsRes);
-      const collegeRes = await api.colleges.list();
-      setColleges(collegeRes.results || collegeRes as any);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+      const [s, c] = await Promise.all([api.admin.stats(), api.colleges.list({ page_size: '500' })]);
+      setStats(s);
+      setColleges(c.results ?? (c as any));
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); }
   };
 
-  useEffect(() => {
-    if (user && user.role !== 'admin') {
-      navigate('/dashboard');
-      return;
-    }
-    loadData();
-  }, [user]);
+  useEffect(() => { load(); }, []);
 
-  const filteredColleges = colleges.filter(c => 
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (c.city && c.city.toLowerCase().includes(searchQuery.toLowerCase()))
+  const filtered = colleges.filter(c =>
+    c.name.toLowerCase().includes(search.toLowerCase()) ||
+    c.city?.toLowerCase().includes(search.toLowerCase()) ||
+    c.state?.toLowerCase().includes(search.toLowerCase())
   );
 
+  // ── Add College ────────────────────────────────────────────────────────────
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true); setFormError('');
+    try {
+      const payload = {
+        ...form,
+        nirf_rank: form.nirf_rank ? Number(form.nirf_rank) : null,
+        avg_package_lpa: form.avg_package_lpa ? Number(form.avg_package_lpa) : null,
+        annual_fee_lpa: form.annual_fee_lpa ? Number(form.annual_fee_lpa) : null,
+        established_year: form.established_year ? Number(form.established_year) : null,
+      };
+      await api.colleges.create(payload);
+      setShowAdd(false); setForm(BLANK_FORM);
+      load();
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to add college.');
+    } finally { setSaving(false); }
+  };
+
+  // ── Delete College ─────────────────────────────────────────────────────────
+  const handleDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
+    try {
+      await api.colleges.delete(deleteId);
+      setColleges(prev => prev.filter(c => c.id !== deleteId));
+      if (stats) setStats({ ...stats, total_colleges: stats.total_colleges - 1 });
+    } catch (err: any) {
+      alert(err.message || 'Delete failed.');
+    } finally { setDeleting(false); setDeleteId(null); }
+  };
+
+  const tierColor: Record<string, string> = { TIER_1: 'bg-blue-100 text-blue-800', TIER_2: 'bg-purple-100 text-purple-800', TIER_3: 'bg-gray-100 text-gray-600' };
+
   return (
-    <div className="min-h-screen bg-[#F6F7FB] py-8 px-4 sm:px-8 font-sans">
-      <div className="max-w-7xl mx-auto space-y-8">
-        
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-[#E3E8EF] shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xl">
-              <ShieldCheck size={28} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold text-[#0A2540]">Superuser Control Center</h1>
-                <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                  Admin Active
-                </span>
-              </div>
-              <p className="text-sm text-[#697386] mt-0.5">
-                Logged in as <strong className="text-[#0A2540]">{user?.email}</strong> — Full Database & System Control
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#F6F7FB] font-sans">
+      {/* ── Top Bar ── */}
+      <div className="bg-white border-b border-[#E3E8EF] px-6 py-4 flex items-center justify-between sticky top-0 z-30">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <ShieldCheck size={20} />
           </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={loadData}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#E3E8EF] text-sm font-semibold text-[#0A2540] hover:bg-slate-50 transition-all"
-            >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Refresh
-            </button>
-            <a
-              href="http://localhost:8000/admin/"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black text-white text-sm font-semibold hover:bg-slate-800 transition-all shadow-md"
-            >
-              <ExternalLink size={16} /> Django Admin Portal
-            </a>
+          <div>
+            <h1 className="text-base font-bold text-[#0A2540] leading-tight">Studzens Admin</h1>
+            <p className="text-xs text-[#697386]">{user?.email}</p>
           </div>
+          <span className="ml-2 bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">Admin</span>
         </div>
-
-        {/* Metrics Grid */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="sz-card p-6 bg-white border border-[#E3E8EF] rounded-2xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#9DA6B4]">Total Colleges</p>
-                <h3 className="text-3xl font-black text-[#0A2540] mt-1">{stats?.total_colleges || colleges.length}</h3>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Building2 size={20} />
-              </div>
-            </div>
-            <p className="text-xs text-[#697386] mt-3">Indexed across IITs, NITs, BITS & Deemed Universities</p>
-          </div>
-
-          <div className="sz-card p-6 bg-white border border-[#E3E8EF] rounded-2xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#9DA6B4]">Avg Package LPA</p>
-                <h3 className="text-3xl font-black text-emerald-600 mt-1">₹{stats?.avg_package_lpa || '24.6'} LPA</h3>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <Star size={20} />
-              </div>
-            </div>
-            <p className="text-xs text-[#697386] mt-3">National average calculated from active placements</p>
-          </div>
-
-          <div className="sz-card p-6 bg-white border border-[#E3E8EF] rounded-2xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#9DA6B4]">Active Exams</p>
-                <h3 className="text-3xl font-black text-[#0A2540] mt-1">{stats?.total_exams || 8}</h3>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                <BookOpen size={20} />
-              </div>
-            </div>
-            <p className="text-xs text-[#697386] mt-3">JEE Main, JEE Adv, BITSAT, NEET UG & State Exams</p>
-          </div>
-
-          <div className="sz-card p-6 bg-white border border-[#E3E8EF] rounded-2xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#9DA6B4]">Platform Users</p>
-                <h3 className="text-3xl font-black text-indigo-600 mt-1">Active</h3>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <Users size={20} />
-              </div>
-            </div>
-            <p className="text-xs text-[#697386] mt-3">SimpleJWT authenticated student & admin accounts</p>
-          </div>
+        <div className="flex items-center gap-2">
+          <button onClick={load} className="p-2 rounded-lg hover:bg-slate-100 text-[#697386] transition-colors" title="Refresh">
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+          </button>
+          <button onClick={logout} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors">Logout</button>
         </div>
-
-        {/* Management Table */}
-        <div className="bg-white rounded-2xl border border-[#E3E8EF] p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <h2 className="text-xl font-bold text-[#0A2540]">Institution Management</h2>
-              <p className="text-sm text-[#697386]">Inspect and manage live database records</p>
-            </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-              <input
-                type="text"
-                placeholder="Filter colleges..."
-                className="w-full bg-[#F6F7FB] border border-[#E3E8EF] rounded-xl pl-9 pr-4 py-2 text-sm text-[#0A2540] outline-none focus:border-blue-500"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E3E8EF] text-xs font-bold text-[#9DA6B4] uppercase tracking-wider">
-                  <th className="pb-3">College Name</th>
-                  <th className="pb-3">Location</th>
-                  <th className="pb-3">Tier</th>
-                  <th className="pb-3">NIRF Rank</th>
-                  <th className="pb-3">Avg Package</th>
-                  <th className="pb-3">Annual Fee</th>
-                  <th className="pb-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E3E8EF] text-sm">
-                {filteredColleges.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-4 font-bold text-[#0A2540]">
-                      <Link to={`/college/${c.id}`} className="hover:underline flex items-center gap-2">
-                        <Building2 size={16} className="text-gray-400" />
-                        {c.name}
-                      </Link>
-                    </td>
-                    <td className="py-4 text-[#697386]">{c.city}, {c.state}</td>
-                    <td className="py-4">
-                      <span className="bg-slate-100 text-[#0A2540] text-xs font-bold px-2.5 py-1 rounded-md">
-                        {c.tier}
-                      </span>
-                    </td>
-                    <td className="py-4 font-semibold text-[#0A2540]">#{c.nirf_rank || c.nirfRank || 'N/A'}</td>
-                    <td className="py-4 font-semibold text-emerald-600">₹{c.avg_package_lpa || c.avgPackageLpa} LPA</td>
-                    <td className="py-4 text-[#697386]">₹{c.annual_fee_lpa || c.annualFeeLpa}L/yr</td>
-                    <td className="py-4 text-right">
-                      <a
-                        href={`http://localhost:8000/admin/api/college/${c.id}/change/`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs font-bold text-blue-600 hover:underline px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-100 inline-flex items-center gap-1"
-                      >
-                        Edit in Django Admin <ExternalLink size={12} />
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
       </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+        {/* ── Stats Row ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
+          {[
+            { label: 'Total Users', value: stats?.total_users ?? '—', icon: <Users size={18} />, color: 'bg-indigo-50 text-indigo-600' },
+            { label: 'Students', value: stats?.students ?? '—', icon: <Users size={18} />, color: 'bg-blue-50 text-blue-600' },
+            { label: 'Admins', value: stats?.admins ?? '—', icon: <ShieldCheck size={18} />, color: 'bg-emerald-50 text-emerald-600' },
+            { label: 'Colleges', value: stats?.total_colleges ?? '—', icon: <Building2 size={18} />, color: 'bg-orange-50 text-orange-600' },
+            { label: 'Reviews', value: stats?.total_reviews ?? '—', icon: <MessageSquare size={18} />, color: 'bg-pink-50 text-pink-600' },
+            { label: 'Bookmarks', value: stats?.total_bookmarks ?? '—', icon: <Bookmark size={18} />, color: 'bg-purple-50 text-purple-600' },
+            { label: 'Exams', value: '—', icon: <BookOpen size={18} />, color: 'bg-amber-50 text-amber-600' },
+          ].map(s => (
+            <div key={s.label} className="bg-white rounded-xl border border-[#E3E8EF] p-4 flex flex-col gap-2">
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${s.color}`}>{s.icon}</div>
+              <div className="text-2xl font-black text-[#0A2540]">{s.value}</div>
+              <div className="text-xs text-[#697386] font-medium">{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* ── Tier Breakdown ── */}
+        {stats?.tier_counts && (
+          <div className="bg-white rounded-xl border border-[#E3E8EF] p-5 flex flex-wrap gap-6 items-center">
+            <span className="text-sm font-bold text-[#0A2540] flex items-center gap-2"><TrendingUp size={16}/> Tier Breakdown</span>
+            {Object.entries(stats.tier_counts).map(([tier, count]) => (
+              <div key={tier} className="flex items-center gap-2">
+                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${tierColor[tier] || 'bg-gray-100 text-gray-600'}`}>{tier.replace('_', ' ')}</span>
+                <span className="text-sm font-semibold text-[#0A2540]">{count} colleges</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── College Management Table ── */}
+        <div className="bg-white rounded-xl border border-[#E3E8EF] overflow-hidden">
+          {/* Table header */}
+          <div className="px-5 py-4 border-b border-[#E3E8EF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#0A2540]">College Management</h2>
+              <p className="text-xs text-[#697386] mt-0.5">{filtered.length} of {colleges.length} colleges</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+                <input
+                  type="text" placeholder="Search colleges..."
+                  className="pl-8 pr-4 py-2 text-sm border border-[#E3E8EF] rounded-lg outline-none focus:border-blue-500 bg-[#F6F7FB] w-52"
+                  value={search} onChange={e => setSearch(e.target.value)}
+                />
+              </div>
+              <button
+                onClick={() => { setShowAdd(true); setFormError(''); setForm(BLANK_FORM); }}
+                className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
+              >
+                <Plus size={15} /> Add College
+              </button>
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="overflow-x-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-16 text-[#697386] text-sm gap-2">
+                <RefreshCw size={16} className="animate-spin" /> Loading...
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="text-center py-16 text-[#697386] text-sm">No colleges found.</div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E3E8EF] text-[10px] uppercase tracking-wider text-[#9DA6B4] font-bold">
+                    <th className="px-5 py-3">College</th>
+                    <th className="px-4 py-3">Location</th>
+                    <th className="px-4 py-3">Tier</th>
+                    <th className="px-4 py-3">NIRF</th>
+                    <th className="px-4 py-3">Avg Package</th>
+                    <th className="px-4 py-3">Fee/yr</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0F2F5]">
+                  {filtered.map(c => (
+                    <tr key={c.id} className="hover:bg-[#F9FAFC] transition-colors">
+                      <td className="px-5 py-3">
+                        <Link to={`/college/${c.id}`} className="font-semibold text-[#0A2540] hover:text-blue-600 hover:underline transition-colors line-clamp-1 max-w-[220px]">
+                          {c.name}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3 text-[#697386] whitespace-nowrap">{c.city}, {c.state}</td>
+                      <td className="px-4 py-3">
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${tierColor[c.tier] || 'bg-gray-100 text-gray-600'}`}>
+                          {c.tier?.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-[#0A2540] font-semibold">{c.nirf_rank ? `#${c.nirf_rank}` : '—'}</td>
+                      <td className="px-4 py-3 font-semibold text-emerald-600">{c.avg_package_lpa ? `₹${c.avg_package_lpa} L` : '—'}</td>
+                      <td className="px-4 py-3 text-[#697386]">{c.annual_fee_lpa ? `₹${c.annual_fee_lpa}L` : '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={() => setDeleteId(c.id)}
+                          className="p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                          title="Delete college"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ Add College Modal ═══════════════════════════════════════════════ */}
+      {showAdd && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowAdd(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3E8EF]">
+              <h3 className="text-base font-bold text-[#0A2540]">Add New College</h3>
+              <button onClick={() => setShowAdd(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-[#697386]"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleAdd} className="px-6 py-5 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">College Name *</label>
+                  <input required className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. IIT Bombay" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Short Name</label>
+                  <input className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.short_name} onChange={e => setForm(p => ({ ...p, short_name: e.target.value }))} placeholder="e.g. IITB" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Established Year</label>
+                  <input type="number" className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.established_year} onChange={e => setForm(p => ({ ...p, established_year: e.target.value }))} placeholder="e.g. 1958" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">City *</label>
+                  <input required className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.city} onChange={e => setForm(p => ({ ...p, city: e.target.value }))} placeholder="Mumbai" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">State *</label>
+                  <input required className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.state} onChange={e => setForm(p => ({ ...p, state: e.target.value }))} placeholder="Maharashtra" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Tier *</label>
+                  <select required className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white" value={form.tier} onChange={e => setForm(p => ({ ...p, tier: e.target.value }))}>
+                    <option value="TIER_1">Tier 1</option>
+                    <option value="TIER_2">Tier 2</option>
+                    <option value="TIER_3">Tier 3</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Ownership *</label>
+                  <select required className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white" value={form.ownership} onChange={e => setForm(p => ({ ...p, ownership: e.target.value }))}>
+                    <option value="GOVERNMENT">Government</option>
+                    <option value="PRIVATE">Private</option>
+                    <option value="SEMI_GOVERNMENT">Semi-Government</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">NIRF Rank</label>
+                  <input type="number" className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.nirf_rank} onChange={e => setForm(p => ({ ...p, nirf_rank: e.target.value }))} placeholder="e.g. 1" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Avg Package (LPA)</label>
+                  <input type="number" step="0.1" className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.avg_package_lpa} onChange={e => setForm(p => ({ ...p, avg_package_lpa: e.target.value }))} placeholder="e.g. 24.5" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Annual Fee (LPA)</label>
+                  <input type="number" step="0.1" className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.annual_fee_lpa} onChange={e => setForm(p => ({ ...p, annual_fee_lpa: e.target.value }))} placeholder="e.g. 2.5" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-[#0A2540] mb-1">Website</label>
+                  <input type="url" className="w-full border border-[#E3E8EF] rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" value={form.website} onChange={e => setForm(p => ({ ...p, website: e.target.value }))} placeholder="https://iitb.ac.in" />
+                </div>
+              </div>
+              {formError && <p className="text-red-500 text-xs font-medium">{formError}</p>}
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 text-sm font-semibold rounded-lg border border-[#E3E8EF] text-[#697386] hover:bg-slate-50">Cancel</button>
+                <button type="submit" disabled={saving} className="px-5 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center gap-2">
+                  {saving ? <><RefreshCw size={14} className="animate-spin" /> Saving...</> : <><Plus size={14} /> Add College</>}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Delete Confirm Modal ════════════════════════════════════════════ */}
+      {deleteId && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 text-red-500 flex items-center justify-center"><Trash2 size={20} /></div>
+              <div>
+                <h3 className="font-bold text-[#0A2540]">Delete College</h3>
+                <p className="text-xs text-[#697386]">This action cannot be undone.</p>
+              </div>
+            </div>
+            <p className="text-sm text-[#0A2540]">
+              Are you sure you want to delete <strong>{colleges.find(c => c.id === deleteId)?.name}</strong>? All associated programs, placements, and reviews will also be removed.
+            </p>
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setDeleteId(null)} className="px-4 py-2 text-sm font-semibold rounded-lg border border-[#E3E8EF] text-[#697386] hover:bg-slate-50">Cancel</button>
+              <button onClick={handleDelete} disabled={deleting} className="px-5 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-700 disabled:opacity-60 flex items-center gap-2">
+                {deleting ? <><RefreshCw size={14} className="animate-spin" /> Deleting...</> : <><Trash2 size={14} /> Delete</>}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
