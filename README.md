@@ -1,4 +1,4 @@
-# 🚀 StudZens - AI-Powered College Intelligence Platform
+# 🚀 StudZens - College Intelligence Platform
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-19-blue?style=for-the-badge&logo=react" alt="React 19" />
