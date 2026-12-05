@@ -29,7 +29,10 @@
  * - All scores use transparent, documented formulas
  */
 
-import { ALL_TRANSIT_HUBS, type TransitHub } from '../api/mocks/transit-nodes';
+import { type TransitHub } from '../types/transit';
+
+// Transit hubs will be loaded from Firestore in the future
+export const ALL_TRANSIT_HUBS: TransitHub[] = [];
 
 // ─── HAVERSINE DISTANCE ──────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Sparkles, MessageSquare, X, Send, Bot, User, RefreshCw } from 'lucide-react';
+import { Sparkles, X, Send, Bot, User, RefreshCw } from 'lucide-react';
 import { api } from '../../services/api';
 
 interface Message {
@@ -16,13 +16,13 @@ const PRESET_PROMPTS = [
 ];
 
 export default function AICounselorWidget() {
+  const isAIConfigured = Boolean(import.meta.env.VITE_AI_COUNSEL_URL);
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
     {
       sender: 'ai',
-      text: "👋 Hi! I'm **Studzens AI Advisor** powered by Gemini. Ask me anything about JEE/NEET cutoffs, college comparisons, fees, or placements!",
-      provider: 'Gemini 1.5 Flash',
+      text: "Hi! I'm the Studzens AI Advisor. Ask about exams, college comparisons, fees, or placements.",
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -75,11 +75,11 @@ export default function AICounselorWidget() {
           className="group relative flex items-center gap-2.5 bg-black text-white px-5 py-3.5 rounded-full shadow-2xl hover:scale-105 transition-all duration-200"
         >
           <span className="relative flex h-3 w-3">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+            {isAIConfigured && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>}
+            <span className={`relative inline-flex rounded-full h-3 w-3 ${isAIConfigured ? 'bg-emerald-500' : 'bg-amber-400'}`}></span>
           </span>
           <Sparkles size={20} className="text-amber-300 animate-pulse" />
-          <span className="font-bold text-sm">Ask Gemini AI Advisor</span>
+          <span className="font-bold text-sm">Ask AI Advisor</span>
         </button>
       )}
 
@@ -95,8 +95,8 @@ export default function AICounselorWidget() {
               <div>
                 <h3 className="font-bold text-sm flex items-center gap-2">
                   Studzens AI Counselor
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                    Live Gemini
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full border ${isAIConfigured ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/20 text-amber-200 border-amber-500/30'}`}>
+                    {isAIConfigured ? 'Connected' : 'Setup needed'}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-300">Indian College Intelligence Engine</p>

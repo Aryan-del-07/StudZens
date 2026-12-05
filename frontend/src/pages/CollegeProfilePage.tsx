@@ -26,7 +26,6 @@ import {
  Sparkles, AlertCircle, Plus, Send, CheckCircle2, Bookmark, ExternalLink,
  Star, ChevronDown, ChevronUp, Clock, HelpCircle, X, Scale
 } from 'lucide-react';
-import { colleges } from '../api/mocks/colleges';
 import { getIntelligenceForCollege, type StudentReview, type VoiceQuestion } from '../utils/collegeIntelligence';
 import { useBookmarks } from '../contexts/BookmarkContext';
 
@@ -35,28 +34,16 @@ import { api } from '../services/api';
 export default function CollegeProfilePage() {
   const { id } = useParams<{ id: string }>();
   const [apiCollege, setApiCollege] = useState<any>(null);
+  const [colleges, setColleges] = useState<any[]>([]);
 
   useEffect(() => {
     if (id) {
       api.colleges.get(id).then(res => setApiCollege(res)).catch(() => {});
     }
+    api.colleges.list().then(res => setColleges(res.results || [])).catch(() => {});
   }, [id]);
 
-  const mockCollege = colleges.find(c => c.id === id);
-  const college = apiCollege ? {
-    ...apiCollege,
-    shortName: apiCollege.short_name || apiCollege.name,
-    annualFeeLpa: apiCollege.annual_fee_lpa || 0,
-    avgPackageLpa: apiCollege.avg_package_lpa || 0,
-    nirfRank: apiCollege.nirf_rank || 0,
-    establishedYear: apiCollege.established_year || 2000,
-    campusSize: apiCollege.campus_size || 'N/A',
-    facultyCount: apiCollege.faculty_count || 100,
-    entranceExams: apiCollege.exams?.map((e: any) => e.name) || ['JEE Main'],
-    programs: apiCollege.programs || [],
-    placements: apiCollege.placements || [],
-    facilities: apiCollege.facilities || [],
-  } : mockCollege;
+  const college = apiCollege;
 
   const { isSaved, saveCollege, removeCollege } = useBookmarks();
 
@@ -67,9 +54,9 @@ export default function CollegeProfilePage() {
  const similarColleges = useMemo(() => {
  if (!college) return [];
  return colleges
- .filter(c => c.id !== college.id && c.primaryCategory === college.primaryCategory && c.tier === college.tier)
+ .filter((c: any) => c.id !== college.id && (c.primaryCategory || c.primary_category) === (college.primaryCategory || college.primary_category) && c.tier === college.tier)
  .slice(0, 3);
- }, [college]);
+ }, [college, colleges]);
 
  // States
  const [activeTab, setActiveTab] = useState<string>('overview');
@@ -295,7 +282,7 @@ export default function CollegeProfilePage() {
  </span>
  {college.nirfRank && (
  <span className="bg-amber-50 border border-amber-200 text-amber-800 px-3 py-0.5 rounded-full text-xs font-bold inline-flex items-center gap-1">
- <Award size={12} /> NIRF #{college.nirfRank}
+ <Award size={12} /> NIRF {college.nirfYear ? `${college.nirfYear} ` : ''}#{college.nirfRank}
  </span>
  )}
  </div>
@@ -309,11 +296,11 @@ export default function CollegeProfilePage() {
  <div className="flex items-center gap-6 bg-[#F6F7FB] p-4 rounded-xl border border-[#E3E8EF] md:self-center shrink-0">
  <div className="text-center px-4 border-r border-[#E3E8EF]">
  <div className="text-[10px] uppercase tracking-wider font-extrabold text-[#697386] mb-1 font-sans">Avg Placement</div>
- <div className="text-xl font-bold text-[#0A2540] font-sans">₹{college.avgPackageLpa} LPA</div>
+ <div className="text-xl font-bold text-[#0A2540] font-sans">{college.avgPackageLpa == null ? 'Not listed' : `₹${college.avgPackageLpa} LPA`}</div>
  </div>
  <div className="text-center px-4">
  <div className="text-[10px] uppercase tracking-wider font-extrabold text-[#697386] mb-1 font-sans">Annual Fee</div>
- <div className="text-xl font-bold text-[#0A2540] font-sans">₹{college.annualFeeLpa} L</div>
+ <div className="text-xl font-bold text-[#0A2540] font-sans">{college.annualFeeLpa == null ? 'Not listed' : `₹${college.annualFeeLpa} L`}</div>
  </div>
  </div>
  </div>
@@ -512,7 +499,7 @@ export default function CollegeProfilePage() {
  </div>
  <div className="sz-card p-6 text-center">
  <span className="text-xs font-semibold text-[#697386] uppercase tracking-wider block mb-1">Average Package</span>
- <span className="text-3xl font-extrabold text-[#0BBF8A] font-sans">₹{college.avgPackageLpa} LPA</span>
+ <span className="text-3xl font-extrabold text-[#0BBF8A] font-sans">{college.avgPackageLpa == null ? 'Not listed' : `₹${college.avgPackageLpa} LPA`}</span>
  </div>
  <div className="sz-card p-6 text-center">
  <span className="text-xs font-semibold text-[#697386] uppercase tracking-wider block mb-1">NIRF Placement Score</span>
@@ -527,10 +514,10 @@ export default function CollegeProfilePage() {
  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
  <div>
  <h3 className="text-xl font-bold text-[#0A2540] font-sans">Placement Cell Historical Records (Past 3 Years)</h3>
- <p className="text-xs text-[#697386] font-sans">Official audited placement cell statistics & year-on-year package growth</p>
+ <p className="text-xs text-[#697386] font-sans">Placement figures are shown only when available in the college record.</p>
  </div>
  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#635BFF]/10 text-[#635BFF]">
- Audited T&P Reports
+ {intelligence.placementTrends.length > 0 ? 'Placement data available' : 'No verified placement data'}
  </span>
  </div>
 
@@ -562,7 +549,7 @@ export default function CollegeProfilePage() {
  ₹{record.highestPackageLpa} LPA
  </td>
  <td className="p-3.5 text-[#425466] font-semibold">
- {record.placementRate ? `${record.placementRate}%` : '85%'}
+ {record.placementRate ? `${record.placementRate}%` : 'Not listed'}
  </td>
  <td className="p-3.5 text-right">
  {growth !== null ? (
@@ -576,6 +563,13 @@ export default function CollegeProfilePage() {
  </tr>
  );
  })}
+ {intelligence.placementTrends.length === 0 && (
+ <tr>
+ <td colSpan={5} className="p-6 text-center text-sm text-[#697386]">
+ No verified placement records are available for this college yet.
+ </td>
+ </tr>
+ )}
  </tbody>
  </table>
  </div>
@@ -604,7 +598,9 @@ export default function CollegeProfilePage() {
           </div>
 
           {/* Chart Canvas Container */}
-          <div className="relative pt-6 pb-2">
+          {intelligence.placementTrends.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#697386]">No verified placement trend data is available yet.</p>
+          ) : <div className="relative pt-6 pb-2">
             {/* Y-Axis Grid Lines */}
             <div className="absolute inset-0 flex flex-col justify-between pointer-events-none pb-8 text-[10px] text-slate-300">
               <div className="border-b border-dashed border-slate-200 flex justify-between"><span>Max</span></div>
@@ -663,7 +659,7 @@ export default function CollegeProfilePage() {
                 );
               })}
             </div>
-          </div>
+          </div>}
         </div>
 
  {/* Sector Allocation */}
@@ -1264,7 +1260,7 @@ export default function CollegeProfilePage() {
  <AlertCircle size={20} className="text-amber-500 shrink-0"/>
  <div>
  <strong className="block mb-1">Reality Summary Note:</strong>
- This college is categorized as {college.tier}. It features high placement outcomes with average packages of ₹{college.avgPackageLpa} LPA, but students report a demanding workload (Academic Pressure rating: {intelligence.realityRatings.academicPressure}%). Keep these insights in mind while planning your selection priorities.
+ Some data for this college is not yet available. Confirm current fees, admissions information and placement outcomes with the institution's official website before making a decision.
  </div>
  </div>
  </div>

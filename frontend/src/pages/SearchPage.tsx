@@ -11,6 +11,7 @@ export default function SearchPage() {
   const [query, setQuery] = useState('');
   const [collegesList, setCollegesList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const { isSaved, saveCollege, removeCollege } = useBookmarks();
   const [activeTab, setActiveTab] = useState<TabType>('All');
   const [sortBy, setSortBy] = useState<SortType>('relevance');
@@ -18,6 +19,7 @@ export default function SearchPage() {
   useEffect(() => {
     const fetchColleges = async () => {
       setLoading(true);
+      setLoadError('');
       try {
         const params: Record<string, string> = {};
         if (query) params.search = query;
@@ -28,8 +30,8 @@ export default function SearchPage() {
 
         const data = await api.colleges.list(params);
         setCollegesList(data.results || data as any);
-      } catch {
-        // fallback
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : 'Could not load colleges.');
       } finally {
         setLoading(false);
       }
@@ -54,7 +56,7 @@ export default function SearchPage() {
  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9DA6B4]"size={20} />
  <input
  type="text"
- placeholder="Search by college name, city, exam (e.g. JEE Main)..."
+ placeholder="Search by college name, short name, or location..."
  className="sz-input pl-12 text-base py-4 rounded-2xl"
  value={query}
  onChange={e => setQuery(e.target.value)}
@@ -72,7 +74,7 @@ export default function SearchPage() {
  </h3>
  <div className="space-y-2">
  <p className="text-xs font-semibold text-[#9DA6B4] uppercase tracking-wider mb-2">Institution Type</p>
- {(['All', 'Private'] as TabType[]).map(type => (
+ {(['All', 'Private', 'Government'] as TabType[]).map(type => (
  <button
  key={type}
  onClick={() => setActiveTab(type)}
@@ -108,6 +110,8 @@ export default function SearchPage() {
  </div>
 
  <div className="space-y-4">
+ {loading && <div role="status" className="sz-card p-6 text-center text-sm text-[#697386]">Loading colleges…</div>}
+ {loadError && <div role="alert" className="sz-card p-6 text-center text-sm text-red-700">{loadError}</div>}
  {filteredResults.map((college, index) => {
  const saved = isSaved(college.id);
  return (
@@ -147,10 +151,14 @@ export default function SearchPage() {
  <div className="flex flex-wrap gap-2 items-center">
   <span className="flex items-center gap-1 text-sm font-semibold text-[#0A2540] bg-slate-50 px-2.5 py-1.5 rounded-lg border border-[#E3E8EF]">
   <Wallet size={13} className="text-black"/>
-  ₹{college.annual_fee_lpa ?? college.annualFeeLpa ?? 0}L / yr
+  {typeof college.annualFeeLpa === 'number' && Number.isFinite(college.annualFeeLpa)
+    ? `₹${college.annualFeeLpa}L / yr`
+    : 'Annual fee not listed'}
   </span>
   <span className="text-xs text-[#697386] font-medium bg-slate-50 px-2.5 py-1.5 rounded-lg border border-[#E3E8EF]">
-    Avg: ₹{college.avg_package_lpa ?? college.avgPackageLpa ?? 0} LPA
+    {typeof college.avgPackageLpa === 'number' && Number.isFinite(college.avgPackageLpa)
+      ? `Avg: ₹${college.avgPackageLpa} LPA`
+      : 'Average package not listed'}
   </span>
  <div className="flex-1"/>
  <Link

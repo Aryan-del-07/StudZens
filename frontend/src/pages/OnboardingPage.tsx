@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useStudentProfile } from '../contexts/StudentProfileContext';
 import { useAuth } from '../contexts/AuthContext';
 import { ArrowRight, ArrowLeft, CheckCircle2, GraduationCap, BookOpen, FlaskConical, MapPin, Target } from 'lucide-react';
-import { streamOptions } from '../api/mocks/colleges';
+const streamOptions = ['MPC', 'BiPC', 'Commerce', 'Arts'] as const;
 import type { Stream } from '../types/college';
 
 
@@ -243,7 +243,7 @@ export default function OnboardingPage() {
  <label className="block text-sm font-semibold text-[#425466] mb-1.5">Stream</label>
  <select className="sz-select"value={data.stream} onChange={e => set('stream', e.target.value)}>
  <option value="">Select...</option>
- {streamOptions.map(s => <option key={s} value={s}>{s}</option>)}
+ {streamOptions.map((s: string) => <option key={s} value={s}>{s}</option>) }
  </select>
  </div>
 

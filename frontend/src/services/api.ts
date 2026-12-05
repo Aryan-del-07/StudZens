@@ -17,6 +17,92 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 
+function normalizeCollege(id: string, data: Record<string, any>): any {
+  const tierValue = String(data.tier ?? '');
+  const ownershipValue = String(data.ownership ?? '');
+  const tierMatch = tierValue.match(/tier[_\s-]?([123])/i);
+
+  return {
+    ...data,
+    id,
+    shortName: data.shortName || data.short_name || data.name || '',
+    nirfRank: data.nirfRank ?? data.nirf_rank ?? data.NIRF_rank ?? null,
+    nirfYear: data.nirfYear ?? data.nirf_year ?? data.NIRF_year ?? null,
+    annualFeeLpa: data.annualFeeLpa ?? data.annual_fee_lpa ?? null,
+    avgPackageLpa: data.avgPackageLpa ?? data.avg_package_lpa ?? null,
+    highestPackageLpa: data.highestPackageLpa ?? data.highest_package_lpa ?? null,
+    primaryCategory: data.primaryCategory || data.primary_category || '',
+    entranceExams: data.entranceExams || data.examsAccepted || data.exams_accepted || [],
+    streams: data.streams || [],
+    categories: data.categories || [],
+    programs: data.programs || [],
+    facilities: data.facilities || [],
+    lat: data.lat ?? data.latitude ?? null,
+    lng: data.lng ?? data.longitude ?? null,
+    tier: tierMatch ? `Tier ${tierMatch[1]}` : tierValue,
+    ownership: ownershipValue
+      ? ownershipValue.toLowerCase() === 'government'
+        ? 'Government'
+        : ownershipValue.toLowerCase() === 'private'
+          ? 'Private'
+          : ownershipValue
+      : '',
+  };
+}
+
+function normalizeExam(id: string, data: Record<string, any>): any {
+  const rawDates = data.importantDates || {};
+  const difficulty = String(data.difficulty ?? '').toLowerCase();
+  const rawDifficultyLevel = Number(data.difficultyLevel);
+  const difficultyLevel = rawDifficultyLevel ||
+    (difficulty === 'hard' ? 4 : difficulty === 'medium' ? 3 : difficulty === 'easy' ? 2 : null);
+  const rawEligibility = data.eligibility;
+
+  return {
+    ...data,
+    id,
+    fullName: data.fullName || data.full_name || data.name || '',
+    examDateNote: data.examDateNote || data.exam_date_note || '',
+    datesTentative: data.datesTentative ?? data.dates_tentative ?? false,
+    category: data.category || 'General',
+    level: data.level || 'National',
+    conductingBody: data.conductingBody || data.conducting_body || '',
+    officialWebsite: data.officialWebsite || data.official_website || data.website || '',
+    description: data.description || '',
+    eligibility: Array.isArray(rawEligibility)
+      ? rawEligibility
+      : rawEligibility
+        ? [String(rawEligibility)]
+        : [],
+    pattern: data.pattern || {
+      mode: data.mode || '',
+      durationMinutes: Number(data.durationMinutes ?? data.duration) || 0,
+      totalMarks: Number(data.totalMarks ?? data.total_marks) || 0,
+      totalQuestions: Number(data.totalQuestions ?? data.total_questions) || 0,
+      sections: [],
+    },
+    markingScheme: data.markingScheme || {
+      correct: 0,
+      incorrect: 0,
+      unanswered: 0,
+    },
+    syllabusOverview: data.syllabusOverview || data.syllabus_overview || '',
+    importantDates: {
+      registrationStart: rawDates.registrationStart || data.registration_start || 'Awaiting official update',
+      registrationEnd: rawDates.registrationEnd || data.registration_deadline || data.application_deadline || 'Awaiting official update',
+      admitCard: rawDates.admitCard || data.admit_card_date || 'Awaiting official update',
+      examStart: rawDates.examStart || data.exam_date || 'Awaiting official update',
+      examEnd: rawDates.examEnd || data.exam_end_date,
+      resultExpected: rawDates.resultExpected || data.result_date || 'Awaiting official update',
+      counselingStart: rawDates.counselingStart || data.counseling_start,
+    },
+    acceptedBy: data.acceptedBy || data.accepted_by || [],
+    difficultyLevel: difficultyLevel === null
+      ? null
+      : Math.min(5, Math.max(1, difficultyLevel)),
+  };
+}
+
 function requireCurrentUser() {
   const user = auth.currentUser;
   if (!user) {
@@ -58,11 +144,24 @@ export const api = {
     },
   },
 
+  studentProfile: {
+    get: async () => {
+      const user = requireCurrentUser();
+      const snap = await getDoc(doc(db, 'users', user.uid));
+      return snap.exists() ? snap.data().studentProfile ?? null : null;
+    },
+
+    save: async (profile: Record<string, unknown>) => {
+      const user = requireCurrentUser();
+      await setDoc(doc(db, 'users', user.uid), { studentProfile: profile }, { merge: true });
+    },
+  },
+
   // Colleges
   colleges: {
     list: async (params?: Record<string, string>) => {
       const snap = await getDocs(collection(db, 'colleges'));
-      let results = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as any[];
+      let results = snap.docs.map((d) => normalizeCollege(d.id, d.data()));
 
       if (params?.search) {
         const q = params.search.toLowerCase();
@@ -75,7 +174,8 @@ export const api = {
         );
       }
       if (params?.ownership) {
-        results = results.filter((c) => c.ownership === params.ownership);
+        const ownership = params.ownership.toLowerCase();
+        results = results.filter((c) => c.ownership?.toLowerCase() === ownership);
       }
       if (params?.tier) {
         results = results.filter((c) => c.tier === params.tier);
@@ -91,9 +191,15 @@ export const api = {
       if (params?.ordering) {
         const desc = params.ordering.startsWith('-');
         const field = desc ? params.ordering.slice(1) : params.ordering;
+        const aliases: Record<string, string> = {
+          annual_fee_lpa: 'annualFeeLpa',
+          avg_package_lpa: 'avgPackageLpa',
+          nirf_rank: 'nirfRank',
+        };
+        const normalizedField = aliases[field] || field;
         results.sort((a, b) => {
-          const av = Number(a[field] ?? 0);
-          const bv = Number(b[field] ?? 0);
+          const av = Number(a[normalizedField] ?? 0);
+          const bv = Number(b[normalizedField] ?? 0);
           return desc ? bv - av : av - bv;
         });
       }
@@ -111,7 +217,7 @@ export const api = {
       if (!snap.exists()) {
         throw new Error('College not found');
       }
-      return { id: snap.id, ...snap.data() };
+      return normalizeCollege(snap.id, snap.data());
     },
 
     create: async (data: any) => {
@@ -120,7 +226,7 @@ export const api = {
         ...data,
         created_at: serverTimestamp(),
       });
-      return { id: docRef.id, ...data };
+      return normalizeCollege(docRef.id, data);
     },
 
     delete: async (id: string) => {
@@ -162,11 +268,12 @@ export const api = {
   admin: {
     stats: async () => {
       requireCurrentUser();
-      const [usersSnap, collegesSnap, reviewsSnap, bookmarksSnap] = await Promise.all([
+      const [usersSnap, collegesSnap, reviewsSnap, bookmarksSnap, examsSnap] = await Promise.all([
         getDocs(collection(db, 'users')),
         getDocs(collection(db, 'colleges')),
         getDocs(collection(db, 'reviews')),
         getDocs(collection(db, 'bookmarks')),
+        getDocs(collection(db, 'exams')),
       ]);
 
       let students = 0;
@@ -193,6 +300,7 @@ export const api = {
         tier_counts,
         total_reviews: reviewsSnap.size,
         total_bookmarks: bookmarksSnap.size,
+        total_exams: examsSnap.size,
       };
     },
   },
@@ -201,7 +309,7 @@ export const api = {
   exams: {
     list: async () => {
       const snap = await getDocs(collection(db, 'exams'));
-      const results = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const results = snap.docs.map((d) => normalizeExam(d.id, d.data()));
       return { count: results.length, results };
     },
 
@@ -210,7 +318,7 @@ export const api = {
       if (!snap.exists()) {
         throw new Error('Exam not found');
       }
-      return { id: snap.id, ...snap.data() };
+      return normalizeExam(snap.id, snap.data());
     },
   },
 
@@ -223,13 +331,14 @@ export const api = {
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     },
 
-    add: async (collegeId: string, category: string = 'Target') => {
+    add: async (collegeId: string, category: string = 'Target', notes?: string) => {
       const user = requireCurrentUser();
       const bookmarkId = `${user.uid}_${collegeId}`;
       const payload = {
         user_id: user.uid,
         college: collegeId,
         category,
+        ...(notes !== undefined ? { notes } : {}),
         created_at: serverTimestamp(),
       };
       await setDoc(doc(db, 'bookmarks', bookmarkId), payload, { merge: true });

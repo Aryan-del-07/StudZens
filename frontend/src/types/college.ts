@@ -80,7 +80,8 @@ export interface College {
  shortName?: string; // e.g."IITB","MIT"
  establishedYear?: number;
  studentStrength?: number;
- nirfRank?: number;
+ nirfRank?: number | null;
+ nirfYear?: number | null;
  city: string;
  state: string;
  country?: string; // default"India"
@@ -92,9 +93,9 @@ export interface College {
  categories: CollegeCategory[];
  tier: Tier;
  ownership: Ownership;
- annualFeeLpa: number;
- avgPackageLpa: number;
- highestPackageLpa?: number;
+ annualFeeLpa: number | null;
+ avgPackageLpa: number | null;
+ highestPackageLpa?: number | null;
  hostelAvailable?: boolean;
  campusSize?: string;
  facultyCount?: number;

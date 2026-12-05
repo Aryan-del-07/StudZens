@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, CheckCircle2, XCircle } from 'lucide-react';
 import { useSearch } from '../hooks/useSearch';
-import { colleges } from '../api/mocks/colleges';
+import { api } from '../services/api';
 
 
 /**
@@ -25,17 +25,23 @@ import { colleges } from '../api/mocks/colleges';
  */
 export default function ComparePage() {
  const [searchParams] = useSearchParams();
- const [selectedColleges, setSelectedColleges] = useState<string[]>(() => {
- const ids = searchParams.get('ids');
- const add = searchParams.get('add');
- if (ids) {
- return ids.split(',').filter(id => colleges.some(c => c.id === id)).slice(0, 3);
- }
- if (add && colleges.some(c => c.id === add)) {
- return [add];
- }
- return [];
- });
+ const [colleges, setColleges] = useState<any[]>([]);
+ const [selectedColleges, setSelectedColleges] = useState<string[]>([]);
+
+ useEffect(() => {
+   api.colleges.list().then(res => {
+     const results = res.results || [];
+     setColleges(results);
+     const ids = searchParams.get('ids');
+     const add = searchParams.get('add');
+     if (ids) {
+       setSelectedColleges(ids.split(',').filter(id => results.some((c: any) => c.id === id)).slice(0, 3));
+     } else if (add && results.some((c: any) => c.id === add)) {
+       setSelectedColleges([add]);
+     }
+   }).catch(() => {});
+ }, [searchParams]);
+
  const { query, setQuery, results } = useSearch({ data: colleges, searchKeys: ['name'] });
 
  const handleSelect = (id: string) => {
@@ -46,7 +52,7 @@ export default function ComparePage() {
  }
  };
 
- const selectedData = selectedColleges.map(id => colleges.find(c => c.id === id)!);
+ const selectedData = selectedColleges.map(id => colleges.find((c: any) => c.id === id)!);
 
  return (
  <div className="bg-[#F6F7FB] min-h-screen pb-20 transition-colors duration-200">
@@ -92,7 +98,7 @@ export default function ComparePage() {
 
  <div className="flex flex-wrap justify-center gap-3">
  {selectedColleges.map((id, index) => {
- const college = colleges.find(c => c.id === id);
+ const college = colleges.find((c: any) => c.id === id);
  return (
  <div key={id} className="flex items-center gap-2 bg-slate-100 text-black border border-slate-300 px-4 py-2 rounded-xl font-semibold text-sm animate-slide-up"style={{animationDelay:`${index*80}ms`}}>
  {college?.name}
@@ -132,11 +138,11 @@ export default function ComparePage() {
  </thead>
  <tbody className="divide-y divide-[#E3E8EF]">
  {[
- { label: 'NIRF Rank', render: (c: typeof colleges[0]) => c.nirfRank ? `#${c.nirfRank}` : 'N/A' },
- { label: 'Annual Fees', render: (c: typeof colleges[0]) => `₹${c.annualFeeLpa}L / year` },
+ { label: 'NIRF Rank', render: (c: typeof colleges[0]) => c.nirfRank ? `#${c.nirfRank}${c.nirfYear ? ` (${c.nirfYear})` : ''}` : 'Not listed' },
+ { label: 'Annual Fees', render: (c: typeof colleges[0]) => c.annualFeeLpa == null ? 'Not listed' : `₹${c.annualFeeLpa}L / year` },
  { label: 'Tier', render: (c: typeof colleges[0]) => c.tier },
  { label: 'Type', render: (c: typeof colleges[0]) => c.ownership },
- { label: 'Avg Package', render: (c: typeof colleges[0]) => `₹${c.avgPackageLpa}L` },
+ { label: 'Avg Package', render: (c: typeof colleges[0]) => c.avgPackageLpa == null ? 'Not listed' : `₹${c.avgPackageLpa}L` },
  { label: 'Entrance Exams', render: (c: typeof colleges[0]) => c.entranceExams.join(', ') },
  { label: 'Programs', render: (c: typeof colleges[0]) => c.programs.slice(0, 3).join(', ') },
  { label: 'Campus Vibe', render: (c: typeof colleges[0]) => c.vibe },

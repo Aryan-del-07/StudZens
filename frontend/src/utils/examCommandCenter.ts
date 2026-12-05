@@ -232,7 +232,7 @@ export function getCalendarEvents(trackedExamIds: string[], allExams: Exam[]): C
 
  for (const exam of trackedExams) {
  const dates = exam.importantDates;
- if (dates.registrationStart) {
+ if (dates.registrationStart && !Number.isNaN(Date.parse(dates.registrationStart))) {
  events.push({
  date: dates.registrationStart,
  title: `${exam.name} Registration Opens`,
@@ -241,7 +241,7 @@ export function getCalendarEvents(trackedExamIds: string[], allExams: Exam[]): C
  examName: exam.name
  });
  }
- if (dates.registrationEnd) {
+ if (dates.registrationEnd && !Number.isNaN(Date.parse(dates.registrationEnd))) {
  events.push({
  date: dates.registrationEnd,
  title: `${exam.name} Registration Closes`,
@@ -250,7 +250,7 @@ export function getCalendarEvents(trackedExamIds: string[], allExams: Exam[]): C
  examName: exam.name
  });
  }
- if (dates.examStart) {
+ if (dates.examStart && !Number.isNaN(Date.parse(dates.examStart))) {
  events.push({
  date: dates.examStart,
  title: `${exam.name} Exam Starts`,
@@ -259,7 +259,7 @@ export function getCalendarEvents(trackedExamIds: string[], allExams: Exam[]): C
  examName: exam.name
  });
  }
- if (dates.resultExpected) {
+ if (dates.resultExpected && !Number.isNaN(Date.parse(dates.resultExpected))) {
  events.push({
  date: dates.resultExpected,
  title: `${exam.name} Results Expected`,
@@ -268,7 +268,7 @@ export function getCalendarEvents(trackedExamIds: string[], allExams: Exam[]): C
  examName: exam.name
  });
  }
- if (dates.counselingStart) {
+ if (dates.counselingStart && !Number.isNaN(Date.parse(dates.counselingStart))) {
  events.push({
  date: dates.counselingStart,
  title: `${exam.name} Counselling Starts`,
@@ -279,5 +279,5 @@ export function getCalendarEvents(trackedExamIds: string[], allExams: Exam[]): C
  }
  }
 
- return events.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+ return events.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }

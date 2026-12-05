@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
-  ShieldCheck, Building2, Users, BookOpen, Star,
-  Plus, Trash2, Search, RefreshCw, X, ExternalLink,
+  ShieldCheck, Building2, Users, BookOpen,
+  Plus, Trash2, Search, RefreshCw, X,
   TrendingUp, MessageSquare, Bookmark
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -12,7 +12,7 @@ import { api } from '../services/api';
 interface PlatformStats {
   total_users: number; students: number; admins: number;
   total_colleges: number; tier_counts: Record<string, number>;
-  total_reviews: number; total_bookmarks: number;
+  total_reviews: number; total_bookmarks: number; total_exams: number;
 }
 interface College { id: string; name: string; city: string; state: string; tier: string; nirf_rank: number | null; avg_package_lpa: number | null; annual_fee_lpa: number | null; ownership: string; }
 
@@ -25,6 +25,7 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [colleges, setColleges] = useState<College[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
 
   // Add modal
@@ -37,17 +38,44 @@ export default function AdminDashboardPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const fetchAdminData = useCallback(async () => {
+    const [statsResult, collegeResult] = await Promise.all([
+      api.admin.stats(),
+      api.colleges.list({ page_size: '500' }),
+    ]);
+    return { statsResult, collegesResult: collegeResult.results };
+  }, []);
+
   const load = async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      const [s, c] = await Promise.all([api.admin.stats(), api.colleges.list({ page_size: '500' })]);
-      setStats(s);
-      setColleges(c.results ?? (c as any));
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+      const data = await fetchAdminData();
+      setStats(data.statsResult);
+      setColleges(data.collegesResult);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not load admin data.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let active = true;
+    fetchAdminData()
+      .then(data => {
+        if (!active) return;
+        setStats(data.statsResult);
+        setColleges(data.collegesResult);
+      })
+      .catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : 'Could not load admin data.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [fetchAdminData]);
 
   const filtered = colleges.filter(c =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -88,7 +116,14 @@ export default function AdminDashboardPage() {
     } finally { setDeleting(false); setDeleteId(null); }
   };
 
-  const tierColor: Record<string, string> = { TIER_1: 'bg-blue-100 text-blue-800', TIER_2: 'bg-purple-100 text-purple-800', TIER_3: 'bg-gray-100 text-gray-600' };
+  const tierColor: Record<string, string> = {
+    TIER_1: 'bg-blue-100 text-blue-800',
+    TIER_2: 'bg-purple-100 text-purple-800',
+    TIER_3: 'bg-gray-100 text-gray-600',
+    'Tier 1': 'bg-blue-100 text-blue-800',
+    'Tier 2': 'bg-purple-100 text-purple-800',
+    'Tier 3': 'bg-gray-100 text-gray-600',
+  };
 
   return (
     <div className="min-h-screen bg-[#F6F7FB] font-sans">
@@ -123,7 +158,7 @@ export default function AdminDashboardPage() {
             { label: 'Colleges', value: stats?.total_colleges ?? '—', icon: <Building2 size={18} />, color: 'bg-orange-50 text-orange-600' },
             { label: 'Reviews', value: stats?.total_reviews ?? '—', icon: <MessageSquare size={18} />, color: 'bg-pink-50 text-pink-600' },
             { label: 'Bookmarks', value: stats?.total_bookmarks ?? '—', icon: <Bookmark size={18} />, color: 'bg-purple-50 text-purple-600' },
-            { label: 'Exams', value: '—', icon: <BookOpen size={18} />, color: 'bg-amber-50 text-amber-600' },
+            { label: 'Exams', value: stats?.total_exams ?? '—', icon: <BookOpen size={18} />, color: 'bg-amber-50 text-amber-600' },
           ].map(s => (
             <div key={s.label} className="bg-white rounded-xl border border-[#E3E8EF] p-4 flex flex-col gap-2">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${s.color}`}>{s.icon}</div>
@@ -147,6 +182,7 @@ export default function AdminDashboardPage() {
         )}
 
         {/* ── College Management Table ── */}
+        {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</p>}
         <div className="bg-white rounded-xl border border-[#E3E8EF] overflow-hidden">
           {/* Table header */}
           <div className="px-5 py-4 border-b border-[#E3E8EF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">

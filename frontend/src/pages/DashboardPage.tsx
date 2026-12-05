@@ -3,8 +3,7 @@ import { useStudentProfile } from '../contexts/StudentProfileContext';
 import { useBookmarks } from '../contexts/BookmarkContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationContext';
-import { exams } from '../api/mocks/exams';
-import { colleges } from '../api/mocks/colleges';
+import type { Exam } from '../types/exam';
 import { 
 
 /**
@@ -33,19 +32,10 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
- calculateReadinessScore, 
- getMissingActions, 
  getSuggestedExams, 
  getTodayPriorities, 
  getCalendarEvents
 } from '../utils/examCommandCenter';
-
-type CollegeMatch = {
- college: typeof colleges[0];
- matchType: 'Safe Reach' | 'Safe' | 'Safe Backup';
- matchScore: number;
- reasons: string[];
-};
 
 import { api } from '../services/api';
 
@@ -56,12 +46,19 @@ export default function DashboardPage() {
   const { notifications, unreadCount, addNotification, markAsRead, markAllAsRead, clearAll } = useNotifications();
   const navigate = useNavigate();
 
-  const [statsData, setStatsData] = useState<{ total_colleges: number; avg_package_lpa: number; total_exams: number } | null>(null);
   const [liveColleges, setLiveColleges] = useState<any[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [dataError, setDataError] = useState('');
 
   useEffect(() => {
-    api.colleges.stats().then(res => setStatsData(res)).catch(() => {});
-    api.colleges.list().then(res => setLiveColleges(res.results || res as any)).catch(() => {});
+    Promise.all([api.colleges.list(), api.exams.list()])
+      .then(([collegeData, examData]) => {
+        setLiveColleges(collegeData.results);
+        setExams(examData.results as unknown as Exam[]);
+      })
+      .catch((error: unknown) => {
+        setDataError(error instanceof Error ? error.message : 'Could not load dashboard data.');
+      });
   }, []);
 
   // Track toggled priorities locally
@@ -101,7 +98,7 @@ export default function DashboardPage() {
  }
  });
  }
- }, [profile.trackedExams, notifications.length, addNotification]);
+ }, [profile.trackedExams, notifications.length, addNotification, exams]);
 
  // Toggle Notification Panel
  const [showNotificationsPanel, setShowNotificationsPanel] = useState(false);
@@ -124,10 +121,9 @@ export default function DashboardPage() {
   add('Exam tracked', (profile.trackedExams?.length ?? 0) > 0, 15);
   add('College saved', (profile.savedColleges?.length ?? 0) > 0, 10);
   return { score: Math.min(100, score), breakdown };
-  }, [profile, priorities]);
+  }, [profile]);
 
- const missingActions = useMemo(() => getMissingActions(profile), [profile]);
- const suggestedExams = useMemo(() => getSuggestedExams(profile, exams), [profile]);
+ const suggestedExams = useMemo(() => getSuggestedExams(profile, exams), [profile, exams]);
 
  // Tracked Exams Data
  const trackedExamsData = useMemo(() => {
@@ -135,7 +131,7 @@ export default function DashboardPage() {
  return profile.trackedExams
  .map(id => exams.find(e => e.id === id))
  .filter(Boolean) as typeof exams;
- }, [profile.trackedExams]);
+ }, [profile.trackedExams, exams]);
 
  const calculateDays = useCallback((dateStr: string) => {
  const target = new Date(dateStr);
@@ -151,7 +147,7 @@ export default function DashboardPage() {
 
  const calendarEvents = useMemo(() => {
  return getCalendarEvents(selectedCalExams, exams);
- }, [selectedCalExams]);
+ }, [selectedCalExams, exams]);
 
  const handlePrevMonth = useCallback(() => {
  if (calMonth === 0) {
@@ -264,6 +260,7 @@ export default function DashboardPage() {
 
  return (
  <div className="bg-[#F6F7FB] min-h-screen pb-20 text-[#0A2540] relative">
+ {dataError && <p role="alert" className="mx-auto max-w-7xl px-4 pt-4 text-sm text-red-700">{dataError}</p>}
  {/* Hero Header */}
  <div className="bg-white border-b border-[#E3E8EF] relative z-20">
  <div className="max-w-7xl mx-auto px-4 py-8">
@@ -673,7 +670,7 @@ export default function DashboardPage() {
  {/* Quick Navigation Panels */}
  <div className="studzens-card overflow-hidden divide-y divide-[#E3E8EF]">
  {[
- { icon: GraduationCap, label: 'Explore Colleges', sub: `${colleges.length} colleges listed`, path: '/search', color: 'text-black', bg: 'bg-slate-100' },
+ { icon: GraduationCap, label: 'Explore Colleges', sub: `${liveColleges.length} colleges listed`, path: '/search', color: 'text-black', bg: 'bg-slate-100' },
  { icon: BookOpen, label: 'Exam Hub', sub: 'Track deadlines', path: '/exams', color: 'text-orange-600', bg: 'bg-orange-50' },
  { icon: MapPin, label: 'Compare Colleges', sub: 'Side-by-side analysis', path: '/compare', color: 'text-slate-800', bg: 'bg-blue-50' },
  ].map(({ icon: Icon, label, sub, path, color, bg }) => (

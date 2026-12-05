@@ -15,13 +15,13 @@
  *  - Tier bonus          (+10) — Tier 1 > Tier 2 > Tier 3
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles, MapPin, IndianRupee, Star, BadgeCheck, ChevronRight, Info, GraduationCap, SlidersHorizontal, BookOpen } from 'lucide-react';
 import { useStudentProfile } from '../contexts/StudentProfileContext';
 import { useAuth } from '../contexts/AuthContext';
-import { colleges } from '../api/mocks/colleges';
-import type { College } from '../api/mocks/colleges';
+import { api } from '../services/api';
+import type { College } from '../types/college';
 
 // ---------------------------------------------------------------------------
 // SCORING ALGORITHM
@@ -52,10 +52,13 @@ function scoreCollege(college: College, profile: ReturnType<typeof useStudentPro
 
   // 2. Budget fit (+25)
   if (budget && budget > 0) {
-    if (college.annualFeeLpa <= budget) {
+    const annualFee = college.annualFeeLpa;
+    if (typeof annualFee !== 'number' || !Number.isFinite(annualFee)) {
+      reasons.push('Budget fit unknown; fee not listed');
+    } else if (annualFee <= budget) {
       score += 25;
       reasons.push(`Within ₹${budget}L budget`);
-    } else if (college.annualFeeLpa <= budget * 1.3) {
+    } else if (annualFee <= budget * 1.3) {
       score += 12; // slightly over budget — partial credit
       reasons.push('Slightly over budget');
     }
@@ -99,9 +102,9 @@ function scoreCollege(college: College, profile: ReturnType<typeof useStudentPro
 // ---------------------------------------------------------------------------
 
 const BUCKET_META = {
-  reach:  { label: 'Aspirational',   sub: 'Strong effort needed',         color: '#f59e0b', bg: 'bg-amber-50',   border: 'border-amber-200',   text: 'text-amber-700',   icon: '🏆' },
-  match:  { label: 'Reliable Picks',  sub: 'Good match within your range', color: '#22c55e', bg: 'bg-green-50',   border: 'border-green-200',   text: 'text-green-700',   icon: '✅' },
-  safe:   { label: 'Safest Options',  sub: 'High chance of admission',     color: '#3b82f6', bg: 'bg-blue-50',    border: 'border-blue-200',    text: 'text-blue-700',    icon: '🛡️' },
+  reach:  { label: 'Explore',     sub: 'Lower match to your selected preferences', color: '#f59e0b', bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', icon: '🏆' },
+  match:  { label: 'Good Fit',    sub: 'Matches several of your preferences',      color: '#22c55e', bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', icon: '✅' },
+  safe:   { label: 'Strong Fit',  sub: 'Strongest preference match, not admission odds', color: '#3b82f6', bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', icon: '🛡️' },
 };
 
 // ---------------------------------------------------------------------------
@@ -176,7 +179,7 @@ function CollegeCard({ sc, rank }: { sc: ScoredCollege; rank: number }) {
               className="text-white text-xs font-bold px-2.5 py-1 rounded-full"
               style={{ backgroundColor: meta.color }}
             >
-              {score}% match
+              {score}% profile fit
             </div>
           </div>
         </div>
@@ -185,7 +188,7 @@ function CollegeCard({ sc, rank }: { sc: ScoredCollege; rank: number }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2.5">
           <div className="flex items-center gap-1 text-xs text-slate-600">
             <IndianRupee size={11} className="text-slate-400" />
-            <span>₹{college.annualFeeLpa}L/yr</span>
+            <span>{college.annualFeeLpa == null ? 'Fee not listed' : `₹${college.annualFeeLpa}L/yr`}</span>
           </div>
           <div className="flex items-center gap-1 text-xs text-slate-600">
             <BadgeCheck size={11} className="text-slate-400" />
@@ -196,7 +199,9 @@ function CollegeCard({ sc, rank }: { sc: ScoredCollege; rank: number }) {
             <span>{college.studentRating}</span>
           </div>
           {college.nirfRank && (
-            <div className="text-xs text-slate-500">NIRF #{college.nirfRank}</div>
+            <div className="text-xs text-slate-500">
+              NIRF {college.nirfYear ? `${college.nirfYear} ` : ''}#{college.nirfRank}
+            </div>
           )}
         </div>
 
@@ -255,13 +260,26 @@ export default function ForYouPage() {
   const { user } = useAuth();
   const [filter, setFilter] = useState<FilterMode>('all');
   const [showCount, setShowCount] = useState(30);
+  const [colleges, setColleges] = useState<College[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    api.colleges.list().then(data => {
+      setColleges((data.results || data) as College[]);
+      setLoading(false);
+    }).catch((error: unknown) => {
+      setLoadError(error instanceof Error ? error.message : 'Could not load college recommendations.');
+      setLoading(false);
+    });
+  }, []);
 
   // Score and sort every college
   const scored = useMemo<ScoredCollege[]>(() => {
     return colleges
       .map(c => scoreCollege(c, profile))
       .sort((a, b) => b.score - a.score);
-  }, [profile]);
+  }, [profile, colleges]);
 
   const filtered = useMemo(() => {
     const list = filter === 'all' ? scored : scored.filter(s => s.bucket === filter);
@@ -305,9 +323,9 @@ export default function ForYouPage() {
           {/* Stats strip */}
           <div className="flex items-center gap-4 mt-5 flex-wrap">
             {[
-              { label: 'Reach', count: totalReach,  color: 'bg-amber-100 text-amber-700',  dot: 'bg-amber-400' },
-              { label: 'Match', count: totalMatch,  color: 'bg-green-100 text-green-700',  dot: 'bg-green-500' },
-              { label: 'Safe',  count: totalSafe,   color: 'bg-blue-100 text-blue-700',    dot: 'bg-blue-500'  },
+              { label: 'Explore', count: totalReach, color: 'bg-amber-100 text-amber-700', dot: 'bg-amber-400' },
+              { label: 'Good fit', count: totalMatch, color: 'bg-green-100 text-green-700', dot: 'bg-green-500' },
+              { label: 'Strong fit', count: totalSafe, color: 'bg-blue-100 text-blue-700', dot: 'bg-blue-500' },
             ].map(({ label, count, color, dot }) => (
               <div key={label} className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold ${color}`}>
                 <span className={`w-2 h-2 rounded-full ${dot}`} />
@@ -331,6 +349,7 @@ export default function ForYouPage() {
         <ProfileCompletionBanner profile={profile} />
 
         {/* Filter tabs */}
+        {loadError && <p role="alert" className="mb-4 text-sm text-red-700">{loadError}</p>}
         <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-1 scrollbar-hide">
           <SlidersHorizontal size={15} className="text-slate-400 shrink-0" />
           {(['all', 'reach', 'match', 'safe'] as FilterMode[]).map(f => (
@@ -349,7 +368,9 @@ export default function ForYouPage() {
         </div>
 
         {/* No profile state */}
-        {scored.length === 0 ? (
+        {loading ? (
+          <div role="status" className="py-20 text-center text-sm text-slate-500">Loading college matches…</div>
+        ) : scored.length === 0 ? (
           <div className="text-center py-20">
             <BookOpen size={40} className="mx-auto text-slate-300 mb-4" />
             <h3 className="font-bold text-slate-700 mb-2">No colleges yet</h3>
@@ -362,6 +383,9 @@ export default function ForYouPage() {
           <>
             {filter === 'all' ? (
               <>
+                <p className="mb-4 text-xs text-slate-500">
+                  These results compare your preferences with available college data. They are not admission predictions.
+                </p>
                 <BucketSection bucket="safe"  items={safe} />
                 <BucketSection bucket="match" items={match} />
                 <BucketSection bucket="reach" items={reach} />

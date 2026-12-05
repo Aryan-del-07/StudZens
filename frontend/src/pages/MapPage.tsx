@@ -1,13 +1,12 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Map, { Popup, NavigationControl, Source, Layer } from 'react-map-gl/maplibre';
 import type { MapLayerMouseEvent } from 'react-map-gl/maplibre';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapPin, Navigation, ShieldCheck, Filter } from 'lucide-react';
-import { colleges } from '../api/mocks/colleges';
+import { api } from '../services/api';
 import type { College } from '../types/college';
 import { Link } from 'react-router-dom';
-
 
 /**
  * MapPage.tsx
@@ -89,6 +88,11 @@ const unclusteredPointLayer = {
 export default function MapPage() {
  const [popupInfo, setPopupInfo] = useState<College | null>(null);
  const [tierFilter, setTierFilter] = useState('All');
+ const [colleges, setColleges] = useState<College[]>([]);
+
+ useEffect(() => {
+   api.colleges.list().then(res => setColleges((res.results || []) as College[])).catch(() => {});
+ }, []);
 
  // Convert colleges to GeoJSON for native clustering
  const geojson = useMemo(() => {
@@ -101,7 +105,7 @@ export default function MapPage() {
  properties: { ...c }
  }));
  return { type: 'FeatureCollection', features };
- }, [tierFilter]);
+ }, [tierFilter, colleges]);
 
  const handleMapClick = (event: MapLayerMouseEvent) => {
  const feature = event.features && event.features[0];

@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, ArrowRight, CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import type { AuthUser } from '../contexts/AuthContext';
 
 
 /**
@@ -22,9 +23,6 @@ import { useAuth } from '../contexts/AuthContext';
  * - Form validation: Email format, password strength, required fields
  * - Google sign-in: Simulated (no real OAuth backend) for UX demonstration
  */
-// Simulated backend DB for duplicate checks
-const REGISTERED_EMAILS = ['test@example.com', 'admin@stuzen.com'];
-
 const getPasswordStrength = (pwd: string) => {
  let score = 0;
  if (!pwd) return { score: 0, text: '', color: 'bg-gray-200', reqs: [] };
@@ -74,7 +72,7 @@ export default function LoginPage() {
  const [touched, setTouched] = useState<Record<string, boolean>>({});
  const [formError, setFormError] = useState('');
 
- const { loginWithApi, googleLoginWithApi, registerWithApi, hasCompletedOnboarding, user } = useAuth();
+ const { loginWithApi, googleLoginWithApi, registerWithApi, hasCompletedOnboarding } = useAuth();
  const navigate = useNavigate();
  const location = useLocation();
 
@@ -127,7 +125,7 @@ export default function LoginPage() {
    * Role-aware redirect — called after loginWithApi / googleLoginWithApi resolves.
    * `user` in context is already refreshed at this point.
    */
-  const redirectAfterLogin = (currentUser: typeof user) => {
+  const redirectAfterLogin = (currentUser: AuthUser) => {
     if (currentUser?.role === 'admin') {
       navigate('/admin-dashboard', { replace: true });
       return;

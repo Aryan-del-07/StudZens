@@ -172,7 +172,7 @@ const DEFAULT_ATTRIBUTIONS = [
  * Ensures consistent values (never changes randomly) based on seed attributes.
  */
 export function getIntelligenceForCollege(college: College): CollegeIntelligence {
- const { primaryCategory, tier, city, ownership, avgPackageLpa } = college;
+ const { primaryCategory, tier, city, ownership } = college;
  const isGov = (ownership as string) === 'Government';
  const isTier1 = tier === 'Tier 1';
  const isTier2 = tier === 'Tier 2';
@@ -243,11 +243,7 @@ export function getIntelligenceForCollege(college: College): CollegeIntelligence
       placementRate: p.placement_rate ?? p.placementRate ?? 80
     })).sort((a: any, b: any) => a.year - b.year);
   } else {
-    placementTrends = [
-      { year: 2022, avgPackageLpa: Math.round(avgPackageLpa * 0.9 * 10) / 10, highestPackageLpa: Math.round(avgPackageLpa * 2.8), placementRate: 80 },
-      { year: 2023, avgPackageLpa: Math.round(avgPackageLpa * 0.95 * 10) / 10, highestPackageLpa: Math.round(avgPackageLpa * 3.1), placementRate: 83 },
-      { year: 2024, avgPackageLpa: avgPackageLpa, highestPackageLpa: Math.round(avgPackageLpa * 3.5), placementRate: 85 }
-    ];
+    placementTrends = [];
   }
 
  // 7. Salary Spread

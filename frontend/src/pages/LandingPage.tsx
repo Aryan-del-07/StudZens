@@ -1,12 +1,28 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, GraduationCap, MapPin, Search, Shield, Info, CheckCircle, HelpCircle } from 'lucide-react';
+import { ArrowRight, MapPin, Search, Shield, CheckCircle, HelpCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { colleges } from '../api/mocks/colleges';
-import { exams } from '../api/mocks/exams';
+import { api } from '../services/api';
+import { useState, useEffect } from 'react';
 
 export default function LandingPage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [colleges, setColleges] = useState<any[]>([]);
+  const [exams, setExams] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState('');
+
+  useEffect(() => {
+    Promise.all([api.colleges.list(), api.exams.list()])
+      .then(([collegeData, examData]) => {
+        setColleges(collegeData.results);
+        setExams(examData.results);
+      })
+      .catch((error: unknown) => {
+        setDataError(error instanceof Error ? error.message : 'Could not load platform data.');
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const handleCTA = () => navigate(isAuthenticated ? '/dashboard' : '/login');
 
@@ -25,16 +41,13 @@ export default function LandingPage() {
               Make confident decisions about your college education.
             </h1>
             <p className="text-lg md:text-xl text-[#425466] leading-relaxed mb-10 max-w-2xl">
-              Studzens helps you understand your admission options. By matching your Class 12 marks, entrance exam scores, and location preferences against our college database, we provide a realistic assessment of where you can apply—saving you time and reducing uncertainty.
+              Studzens helps you explore colleges and entrance exams using verified information and your preferences. Compare options, keep a shortlist, and confirm admissions details with each institution.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center w-full sm:w-auto">
               <button onClick={handleCTA} className="bg-[#0A2540] text-white font-semibold text-base px-8 py-4 rounded-xl hover:bg-slate-900 transition-colors flex items-center justify-center gap-2 w-full sm:w-auto">
-                Check My Admission Chances <ArrowRight size={18} />
+                Build My College List <ArrowRight size={18} />
               </button>
-              <Link to="/search" className="bg-white text-[#0A2540] border border-[#E3E8EF] font-semibold text-base px-8 py-4 rounded-xl hover:bg-slate-50 transition-colors flex items-center justify-center w-full sm:w-auto">
-                Explore Colleges
-              </Link>
             </div>
           </div>
         </div>
@@ -43,21 +56,35 @@ export default function LandingPage() {
       {/* ============================
           STATS BAR
           ============================ */}
-      <div className="bg-white border-b border-[#E3E8EF] py-8">
-        <div className="max-w-6xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-          {[
-            { icon: CheckCircle, label: `Supports ${exams.length}+ Entrance Exams` },
-            { icon: MapPin, label: 'Covers Colleges Across India' },
-            { icon: Shield, label: 'Personalized Recommendations' },
-            { icon: Search, label: 'Multiple Filters Available' },
-          ].map(({ icon: Icon, label }, idx) => (
-            <div key={idx} className="flex flex-col items-center gap-2">
-              <Icon size={24} className="text-[#697386]" />
-              <div className="text-sm font-semibold text-[#0A2540]">{label}</div>
-            </div>
-          ))}
+      {loading ? (
+        <div className="bg-white border-b border-[#E3E8EF] py-8">
+          <div className="max-w-6xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+            {[1, 2, 3, 4].map((_, idx) => (
+              <div key={idx} className="flex flex-col items-center gap-2">
+                <div className="w-6 h-6 bg-slate-200 rounded-full animate-pulse" />
+                <div className="w-24 h-3 bg-slate-200 rounded animate-pulse" />
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-white border-b border-[#E3E8EF] py-8">
+          <div className="max-w-6xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+            {[
+              { icon: CheckCircle, label: `${exams.length} Entrance Exams Listed` },
+              { icon: MapPin, label: `${colleges.length} colleges listed` },
+              { icon: Shield, label: 'Preference-based College Matches' },
+              { icon: Search, label: 'Multiple Filters Available' },
+            ].map(({ icon: Icon, label }, idx) => (
+              <div key={idx} className="flex flex-col items-center gap-2">
+                <Icon size={24} className="text-[#697386]" />
+                <div className="text-sm font-semibold text-[#0A2540]">{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {dataError && <p role="status" className="text-center text-xs text-[#697386]">{dataError}</p>}
 
       {/* ============================
           HOW IT WORKS
@@ -84,7 +111,7 @@ export default function LandingPage() {
               { 
                 step: 'Step 3', 
                 title: 'Review recommendations', 
-                desc: 'Receive a personalized list of colleges categorized by your admission likelihood (Safe, Target, Reach). Use this list to prioritize your applications.' 
+                desc: 'Review colleges ranked by how well their available information matches your preferences. These matches are not admission predictions.'
               },
             ].map(({ step, title, desc }) => (
               <div key={step} className="bg-white p-8 rounded-2xl border border-[#E3E8EF]">
@@ -119,7 +146,7 @@ export default function LandingPage() {
                 <Shield size={24} strokeWidth={1.5} className="text-[#635BFF]" />
               </div>
               <h3 className="text-2xl font-bold text-[#0A2540] leading-tight mb-10 tracking-tight">
-                Know exactly where you stand: <span className="text-[#635BFF] font-medium">We group colleges into Safe, Target, and Reach buckets.</span>
+                Build a shortlist that fits: <span className="text-[#635BFF] font-medium">Compare colleges against your selected preferences.</span>
               </h3>
               <div className="mt-auto flex items-center gap-6 text-sm font-medium text-[#635BFF]">
                 <Link to="/search" className="flex items-center gap-1 hover:text-[#4F47E5]">
@@ -157,7 +184,7 @@ export default function LandingPage() {
                 <Search size={24} strokeWidth={1.5} className="text-[#635BFF]" />
               </div>
               <h3 className="text-2xl font-bold text-[#0A2540] leading-tight mb-10 tracking-tight">
-                Stop guessing your chances: <span className="text-[#635BFF] font-medium">We compare your profile against historical admission trends.</span>
+                Make informed comparisons: <span className="text-[#635BFF] font-medium">Review the verified facts available for each college.</span>
               </h3>
               <div className="mt-auto flex items-center gap-6 text-sm font-medium text-[#635BFF]">
                 <button onClick={handleCTA} className="flex items-center gap-1 hover:text-[#4F47E5] cursor-pointer">
@@ -190,7 +217,7 @@ export default function LandingPage() {
               </li>
               <li className="flex items-start gap-3">
                 <CheckCircle size={18} className="text-emerald-600 mt-0.5 shrink-0" />
-                <span className="text-[#425466] text-sm leading-relaxed"><strong>Estimates, not guarantees.</strong> Admission chances are calculated estimates designed to guide your research. Final admission decisions are made solely by the institutions.</span>
+                <span className="text-[#425466] text-sm leading-relaxed"><strong>Preference matches, not admission predictions.</strong> Use the shortlist to guide your research; each institution makes its own admission decisions.</span>
               </li>
               <li className="flex items-start gap-3">
                 <CheckCircle size={18} className="text-emerald-600 mt-0.5 shrink-0" />
@@ -224,15 +251,15 @@ export default function LandingPage() {
           <div className="grid md:grid-cols-2 gap-8">
             <div>
               <h4 className="font-bold text-[#0A2540] mb-2">How are colleges recommended?</h4>
-              <p className="text-[#697386] text-sm leading-relaxed">Colleges are recommended by matching your provided Class 12 marks, entrance exam scores, budget, and location preferences against our database of college admission trends.</p>
+              <p className="text-[#697386] text-sm leading-relaxed">College matches compare your selected preferences with the information available in each college record. They are not estimates of your admission probability.</p>
             </div>
             <div>
               <h4 className="font-bold text-[#0A2540] mb-2">Are admission chances guaranteed?</h4>
-              <p className="text-[#697386] text-sm leading-relaxed">No. The Safe, Target, and Reach categories are historical estimates intended to help you prioritize applications. Final admission depends on the respective college's official process.</p>
+              <p className="text-[#697386] text-sm leading-relaxed">Studzens does not predict or guarantee admission. Confirm eligibility, cutoffs, fees, and application details with the official institution or exam website.</p>
             </div>
             <div>
               <h4 className="font-bold text-[#0A2540] mb-2">Which entrance exams are supported?</h4>
-              <p className="text-[#697386] text-sm leading-relaxed">We currently support over 20 major Indian entrance exams, including JEE Main, NEET, BITSAT, CLAT, and state-level engineering and medical examinations.</p>
+              <p className="text-[#697386] text-sm leading-relaxed">The Exam Hub currently lists {exams.length} exams. We will add more as their information is verified. Always check the exam organiser's official website for current dates.</p>
             </div>
             <div>
               <h4 className="font-bold text-[#0A2540] mb-2">Can I compare colleges side-by-side?</h4>
@@ -244,7 +271,7 @@ export default function LandingPage() {
             </div>
             <div>
               <h4 className="font-bold text-[#0A2540] mb-2">How often is the data updated?</h4>
-              <p className="text-[#697386] text-sm leading-relaxed">We review and update our database periodically to reflect the latest available information regarding exam dates, fee structures, and course offerings.</p>
+              <p className="text-[#697386] text-sm leading-relaxed">Exam dates and fees can change. Check the linked official website before applying; records with unverified values are shown as awaiting an update.</p>
             </div>
           </div>
         </div>

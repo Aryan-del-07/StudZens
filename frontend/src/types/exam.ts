@@ -59,5 +59,5 @@ export interface Exam {
  };
 
  acceptedBy: string[]; // List of college IDs or categories (e.g."All NITs")
- difficultyLevel: 1 | 2 | 3 | 4 | 5;
+ difficultyLevel: 1 | 2 | 3 | 4 | 5 | null;
 }

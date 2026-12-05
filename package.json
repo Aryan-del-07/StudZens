@@ -5,7 +5,15 @@
     "frontend"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=@studzens/frontend",
-    "build": "npm run build --workspace=@studzens/frontend"
+    "dev": "npm run client",
+    "client": "npm run dev --workspace=@studzens/frontend",
+    "seed": "node seed-firestore.js",
+    "seed:firestore": "node seed-firestore.js",
+    "build": "npm run build --workspace=@studzens/frontend",
+    "lint": "npm run lint --workspace=@studzens/frontend"
+  },
+  "devDependencies": {
+    "dotenv": "^18.0.10",
+    "firebase-admin": "^14.5.1"
   }
 }

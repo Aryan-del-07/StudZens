@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { 
 
@@ -24,13 +24,40 @@ import {
  GraduationCap, Bookmark, BookmarkCheck, ExternalLink, 
  MapPin, CheckSquare, Square, ChevronRight
 } from 'lucide-react';
-import { exams } from '../api/mocks/exams';
-import { colleges } from '../api/mocks/colleges';
+import { api } from '../services/api';
 import { useStudentProfile } from '../contexts/StudentProfileContext';
 
 export default function ExamDetailsPage() {
  const { id } = useParams<{ id: string }>();
- const exam = exams.find(e => e.id === id);
+ const [exams, setExams] = useState<any[]>([]);
+ const [colleges, setColleges] = useState<any[]>([]);
+ const [isLoading, setIsLoading] = useState(true);
+ const [loadError, setLoadError] = useState(false);
+ const [loadAttempt, setLoadAttempt] = useState(0);
+
+ useEffect(() => {
+   let cancelled = false;
+
+   Promise.all([api.exams.list(), api.colleges.list()])
+     .then(([examRes, collegeRes]) => {
+       if (cancelled) return;
+       setExams(examRes.results || []);
+       setColleges(collegeRes.results || []);
+     })
+     .catch((error) => {
+       console.error('Failed to load exam details', error);
+       if (!cancelled) setLoadError(true);
+     })
+     .finally(() => {
+       if (!cancelled) setIsLoading(false);
+     });
+
+   return () => {
+     cancelled = true;
+   };
+ }, [loadAttempt]);
+
+ const exam = exams.find((e: any) => e.id === id);
  const { profile, trackExam, untrackExam } = useStudentProfile();
 
  // Document checklist local state
@@ -39,14 +66,43 @@ export default function ExamDetailsPage() {
  // Cross-linked colleges that accept this exam
  const acceptingColleges = useMemo(() => {
  if (!exam) return [];
- return colleges.filter(c => 
- c.entranceExams.some(ex => 
+ return colleges.filter((c: any) =>
+ c.entranceExams?.some((ex: any) =>
+ ex.toLowerCase() === exam.id.toLowerCase() ||
  ex.toLowerCase() === exam.name.toLowerCase() ||
  ex.toLowerCase().includes(exam.name.toLowerCase()) ||
  exam.name.toLowerCase().includes(ex.toLowerCase())
  )
  );
- }, [exam]);
+ }, [exam, colleges]);
+
+ if (isLoading) {
+ return (
+ <div className="max-w-4xl mx-auto px-4 py-16 text-center bg-[#F6F7FB] text-[#0A2540]" role="status">
+ <p className="text-sm font-semibold">Loading exam details...</p>
+ </div>
+ );
+ }
+
+ if (loadError) {
+ return (
+ <div className="max-w-4xl mx-auto px-4 py-16 text-center bg-[#F6F7FB] text-[#0A2540]">
+ <h1 className="text-2xl font-bold mb-4 font-sans">Unable to load exam details</h1>
+ <p className="mb-6 text-sm text-[#697386]">Check your connection and try again.</p>
+ <button
+ type="button"
+ onClick={() => {
+ setIsLoading(true);
+ setLoadError(false);
+ setLoadAttempt((attempt) => attempt + 1);
+ }}
+ className="text-black hover:underline font-semibold font-sans"
+ >
+ Try again
+ </button>
+ </div>
+ );
+ }
 
  if (!exam) {
  return (
@@ -67,7 +123,7 @@ export default function ExamDetailsPage() {
  };
 
  // Check which timeline dates are completed/active/upcoming
- const currentDate = new Date('2026-06-22'); // Current mock date from user request metadata
+ const currentDate = new Date();
 
  const getMilestoneStatus = (dateStr?: string) => {
  if (!dateStr || dateStr.toLowerCase().includes('awaiting') || dateStr.toLowerCase().includes('tba')) {
@@ -141,7 +197,7 @@ export default function ExamDetailsPage() {
  {exam.level} Level
  </span>
  <span className="bg-purple-50 border border-purple-200 text-purple-800 px-3 py-0.5 rounded-full text-xs font-bold">
- Difficulty: {exam.difficultyLevel}/5
+ Difficulty:  {exam.difficultyLevel ? `${exam.difficultyLevel}/5` : 'Not listed'}
  </span>
  </div>
  
@@ -152,7 +208,7 @@ export default function ExamDetailsPage() {
  <div className="bg-[#F6F7FB] p-4 rounded-xl border border-[#E3E8EF] font-sans text-xs flex gap-6 md:self-center shrink-0">
  <div>
  <span className="text-[9px] uppercase font-bold text-[#697386] tracking-wider block mb-1">Conducted By</span>
- <span className="font-extrabold text-[#0A2540]">{exam.conductingBody}</span>
+ <span className="font-extrabold text-[#0A2540]">{exam.conductingBody || 'Not listed'}</span>
  </div>
  <div className="border-l border-[#E3E8EF] pl-6">
  <span className="text-[9px] uppercase font-bold text-[#697386] tracking-wider block mb-1">Official Portal</span>
@@ -177,6 +233,16 @@ export default function ExamDetailsPage() {
  <h2 className="text-lg font-bold text-[#0A2540] flex items-center gap-2 font-sans border-b border-[#E3E8EF] pb-4">
  <Calendar className="text-black"size={20} /> Milestone Progress Timeline
  </h2>
+ {exam.examDateNote && (
+ <p className={`rounded-xl border p-4 text-sm leading-relaxed ${
+ exam.datesTentative
+ ? 'border-amber-200 bg-amber-50 text-amber-800'
+ : 'border-slate-200 bg-slate-50 text-slate-700'
+ }`}>
+ {exam.datesTentative && <strong>Tentative dates: </strong>}
+ {exam.examDateNote}
+ </p>
+ )}
 
  <div className="relative pl-6 border-l-2 border-[#E3E8EF] space-y-6 font-sans py-2">
  {timelineMilestones.map((m) => {
@@ -233,10 +299,10 @@ export default function ExamDetailsPage() {
 
  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
  {[
- { label: 'Exam Mode', value: exam.pattern.mode },
- { label: 'Duration', value: `${exam.pattern.durationMinutes} Mins` },
- { label: 'Total Marks', value: exam.pattern.totalMarks },
- { label: 'Total Qs', value: exam.pattern.totalQuestions }
+ { label: 'Exam Mode', value: exam.pattern.mode || 'Not listed' },
+ { label: 'Duration', value: exam.pattern.durationMinutes ? `${exam.pattern.durationMinutes} Mins` : 'Not listed' },
+ { label: 'Total Marks', value: exam.pattern.totalMarks || 'Not listed' },
+ { label: 'Total Qs', value: exam.pattern.totalQuestions || 'Not listed' }
  ].map((stat, i) => (
  <div key={i} className="p-4 bg-[#F6F7FB] border border-[#E3E8EF] rounded-xl font-sans text-center">
  <span className="text-[9px] font-bold text-[#697386] uppercase tracking-wider block mb-1">{stat.label}</span>
@@ -248,7 +314,10 @@ export default function ExamDetailsPage() {
  {/* Sections list */}
  <div className="space-y-3 font-sans">
  <span className="text-xs font-bold text-[#697386] uppercase tracking-wider block">Question paper structure:</span>
- {exam.pattern.sections.map((sec, idx) => (
+ {exam.pattern.sections.length === 0 && (
+ <p className="text-xs text-[#697386]">Question structure not listed.</p>
+ )}
+ {exam.pattern.sections.map((sec: any, idx: number) => (
  <div key={idx} className="flex justify-between items-center p-3.5 bg-[#F6F7FB] border border-[#E3E8EF] rounded-xl text-xs font-semibold">
  <span className="text-[#425466]">{sec.name}</span>
  <span className="text-[#0A2540]">
@@ -259,6 +328,7 @@ export default function ExamDetailsPage() {
  </div>
 
  {/* Marking Scheme Alert */}
+ {Object.values(exam.markingScheme).some((value) => Number(value) !== 0) ? (
  <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex gap-3 text-xs leading-relaxed text-amber-850 font-sans">
  <AlertCircle className="text-amber-500 shrink-0 mt-0.5"size={18} />
  <div>
@@ -268,6 +338,9 @@ export default function ExamDetailsPage() {
  Unanswered questions receive {exam.markingScheme.unanswered} penalty points.
  </div>
  </div>
+ ) : (
+ <p className="text-xs text-[#697386]">Marking scheme not listed.</p>
+ )}
  </section>
 
  {/* Syllabus Overview */}
@@ -276,13 +349,14 @@ export default function ExamDetailsPage() {
  <FileText className="text-black"size={20} /> Syllabus Outline
  </h2>
  <p className="text-xs text-[#697386] font-sans leading-relaxed">
- {exam.syllabusOverview}
+ {exam.syllabusOverview || 'Not listed.'}
  </p>
  
  <div className="pt-2">
  <span className="text-xs font-extrabold text-[#697386] uppercase tracking-wider block mb-2 font-sans">Core Eligibility Standards:</span>
  <ul className="space-y-2 text-xs text-[#425466] leading-relaxed font-sans">
- {exam.eligibility.map((el, i) => (
+ {exam.eligibility.length === 0 && <li>Not listed.</li>}
+ {exam.eligibility.map((el: string, i: number) => (
  <li key={i} className="flex gap-2">
  <span className="text-black font-bold">•</span>
  {el}
@@ -299,8 +373,11 @@ export default function ExamDetailsPage() {
  {/* Document Verification Checklist */}
  <div className="sz-card p-6 space-y-4 bg-white">
  <h3 className="font-bold text-sm text-[#0A2540] border-b border-[#E3E8EF] pb-3 flex items-center gap-1.5 font-sans">
- <CheckSquare size={16} className="text-black"/> Documents Required
+ <CheckSquare size={16} className="text-black"/> Common Documents Checklist
  </h3>
+ <p className="text-xs leading-relaxed text-[#697386]">
+ General preparation guidance only. Requirements vary by exam; confirm them on its official portal.
+ </p>
  
  <div className="space-y-3.5 text-xs font-sans">
  {requiredDocuments.map(doc => {

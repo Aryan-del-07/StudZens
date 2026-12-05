@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
 
@@ -29,8 +29,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useStudentProfile } from '../contexts/StudentProfileContext';
 import { useBookmarks } from '../contexts/BookmarkContext';
-import { colleges } from '../api/mocks/colleges';
-import { exams } from '../api/mocks/exams';
+import { api } from '../services/api';
 import type { FitType } from '../contexts/BookmarkContext';
 
 /* ─────────────────────────────────────────────────────────
@@ -109,9 +108,10 @@ function EmptyState({ icon: Icon, title, desc, cta }: {
 /* ─────────────────────────────────────────────────────────
  OVERVIEW TAB
 ───────────────────────────────────────────────────────── */
-function OverviewTab({ profile, savedColleges, navigate }: {
+function OverviewTab({ profile, savedColleges, exams, navigate }: {
  profile: ReturnType<typeof useStudentProfile>['profile'];
  savedColleges: ReturnType<typeof useBookmarks>['savedColleges'];
+ exams: any[];
  navigate: ReturnType<typeof useNavigate>;
 }) {
  const acad = profile.academicProfile;
@@ -134,9 +134,10 @@ function OverviewTab({ profile, savedColleges, navigate }: {
  const deadlines = exams
  .filter(e => profile.trackedExams.includes(e.id))
  .flatMap(e => [
- { label: `${e.name} Registration Closes`, date: e.importantDates.registrationEnd, examName: e.name, id: e.id + '-reg' },
- { label: `${e.name} Exam Date`, date: e.importantDates.examStart, examName: e.name, id: e.id + '-exam' },
+ { label: `${e.name} Registration Closes`, date: e.importantDates?.registrationEnd, examName: e.name, id: e.id + '-reg' },
+ { label: `${e.name} Exam Date`, date: e.importantDates?.examStart, examName: e.name, id: e.id + '-exam' },
  ])
+ .filter(d => d.date && !String(d.date).toLowerCase().includes('awaiting'))
  .filter(d => daysUntil(d.date) > 0 && daysUntil(d.date) <= 90)
  .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
  .slice(0, 5);
@@ -316,8 +317,9 @@ function OverviewTab({ profile, savedColleges, navigate }: {
 /* ─────────────────────────────────────────────────────────
  COLLEGES TAB
 ───────────────────────────────────────────────────────── */
-function CollegesTab({ savedColleges, updateFit, removeCollege }: {
+function CollegesTab({ savedColleges, colleges, updateFit, removeCollege }: {
  savedColleges: ReturnType<typeof useBookmarks>['savedColleges'];
+ colleges: any[];
  updateFit: (id: string, fit: FitType) => void;
  removeCollege: (id: string) => void;
 }) {
@@ -386,7 +388,7 @@ function CollegesTab({ savedColleges, updateFit, removeCollege }: {
  </Link>
  <div className="flex items-center gap-3 text-xs text-[#697386] mt-0.5">
  <span className="flex items-center gap-1"><MapPin size={10} />{college.city}, {college.state}</span>
- <span className="flex items-center gap-1"><Wallet size={10} />₹{college.annualFeeLpa}L/yr</span>
+ <span className="flex items-center gap-1"><Wallet size={10} />{college.annualFeeLpa == null ? 'Fee not listed' : `₹${college.annualFeeLpa}L/yr`}</span>
  <span className="flex items-center gap-1"><Shield size={10} />{college.tier}</span>
  </div>
  </div>
@@ -423,8 +425,9 @@ function CollegesTab({ savedColleges, updateFit, removeCollege }: {
 /* ─────────────────────────────────────────────────────────
  EXAMS TAB
 ───────────────────────────────────────────────────────── */
-function ExamsTab({ profile, untrackExam }: {
+function ExamsTab({ profile, exams, untrackExam }: {
  profile: ReturnType<typeof useStudentProfile>['profile'];
+ exams: any[];
  untrackExam: (id: string) => void;
 }) {
  const tracked = exams.filter(e => profile.trackedExams.includes(e.id));
@@ -681,11 +684,33 @@ function SettingsTab({ user, handleLogout }: { user: { name: string; email: stri
 ───────────────────────────────────────────────────────── */
 export default function ProfilePage() {
  const { user, logout } = useAuth();
- const { profile, untrackExam, untargetCareer } = useStudentProfile();
- const { savedColleges, updateFit, removeCollege } = useBookmarks();
+ const { profile, untrackExam, untargetCareer, syncError: profileSyncError } = useStudentProfile();
+ const { savedColleges, updateFit, removeCollege, syncError: bookmarkSyncError } = useBookmarks();
  const navigate = useNavigate();
  const [tab, setTab] = useState<Tab>('overview');
  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+ const [colleges, setColleges] = useState<any[]>([]);
+ const [exams, setExams] = useState<any[]>([]);
+ const [profileDataLoading, setProfileDataLoading] = useState(true);
+ const [profileDataError, setProfileDataError] = useState('');
+
+ useEffect(() => {
+  let active = true;
+  Promise.all([api.colleges.list(), api.exams.list()])
+   .then(([collegeData, examData]) => {
+    if (!active) return;
+    setColleges(collegeData.results);
+    setExams(examData.results);
+   })
+   .catch((error: unknown) => {
+    if (!active) return;
+    setProfileDataError(error instanceof Error ? error.message : 'Could not load profile data.');
+   })
+   .finally(() => {
+    if (active) setProfileDataLoading(false);
+   });
+  return () => { active = false; };
+ }, []);
 
  const handleLogout = () => { logout(); navigate('/login'); };
 
@@ -824,20 +849,36 @@ export default function ProfilePage() {
  </div>
 
  {/* Tab Content */}
+ {profileDataError && (
+  <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+   {profileDataError}
+  </div>
+ )}
+ {(profileSyncError || bookmarkSyncError) && (
+  <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+   {profileSyncError || bookmarkSyncError}
+  </div>
+ )}
+ {profileDataLoading ? (
+  <div className="sz-card p-8 text-center text-sm text-[#697386]">Loading your profile data…</div>
+ ) : (
+ <>
  {tab === 'overview' && (
- <OverviewTab profile={profile} savedColleges={savedColleges} navigate={navigate} />
+ <OverviewTab profile={profile} savedColleges={savedColleges} exams={exams} navigate={navigate} />
  )}
  {tab === 'colleges' && (
- <CollegesTab savedColleges={savedColleges} updateFit={updateFit} removeCollege={removeCollege} />
+ <CollegesTab savedColleges={savedColleges} colleges={colleges} updateFit={updateFit} removeCollege={removeCollege} />
  )}
  {tab === 'exams' && (
- <ExamsTab profile={profile} untrackExam={untrackExam} />
+ <ExamsTab profile={profile} exams={exams} untrackExam={untrackExam} />
  )}
  {tab === 'career' && (
  <CareerTab profile={profile} untargetCareer={untargetCareer} />
  )}
  {tab === 'settings' && (
  <SettingsTab user={user} handleLogout={handleLogout} />
+ )}
+ </>
  )}
  </main>
  </div>

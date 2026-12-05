@@ -25,7 +25,6 @@ import {
  BookOpen, Sparkles
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { exams } from '../api/mocks/exams';
 import { useStudentProfile } from '../contexts/StudentProfileContext';
 import { 
  getSuggestedExams,
@@ -39,25 +38,17 @@ export default function ExamHubPage() {
   const { profile, trackExam, untrackExam } = useStudentProfile();
   
   const [apiExams, setApiExams] = useState<any[]>([]);
+  const [examLoadError, setExamLoadError] = useState('');
 
   useEffect(() => {
     api.exams.list().then(res => {
-      if (res.results) setApiExams(res.results);
-      else if (Array.isArray(res)) setApiExams(res);
-    }).catch(() => {});
+      setApiExams(res.results);
+    }).catch((error: unknown) => {
+      setExamLoadError(error instanceof Error ? error.message : 'Could not load exams.');
+    });
   }, []);
 
-  const examsData = apiExams.length > 0 ? apiExams.map(e => ({
-    id: e.id,
-    name: e.name,
-    fullName: e.full_name || e.name,
-    category: e.level || 'National',
-    level: e.level || 'National',
-    registrationDeadline: '2026-05-15',
-    examDate: '2026-06-01',
-    description: `Entrance examination for ${e.full_name || e.name}`,
-    officialWebsite: 'https://jeemain.nta.ac.in',
-  })) : exams;
+  const exams = apiExams;
 
   // Dual-view switcher
   const [activeView, setActiveView] = useState<'tracker' | 'all'>('tracker');
@@ -83,14 +74,14 @@ export default function ExamHubPage() {
  }));
  };
 
- const suggestedExams = useMemo(() => getSuggestedExams(profile, exams), [profile]);
+ const suggestedExams = useMemo(() => getSuggestedExams(profile, exams), [profile, exams]);
 
  // Tracked Exams
  const trackedExamsData = useMemo(() => {
  return (profile.trackedExams || [])
  .map(id => exams.find(e => e.id === id))
  .filter(Boolean) as typeof exams;
- }, [profile.trackedExams]);
+ }, [profile.trackedExams, exams]);
 
  // Calendar State & Calculations
  const [calMonth, setCalMonth] = useState(new Date().getMonth());
@@ -112,7 +103,7 @@ export default function ExamHubPage() {
 
  const calendarEvents = useMemo(() => {
  return getCalendarEvents(selectedCalExams, exams);
- }, [selectedCalExams]);
+ }, [selectedCalExams, exams]);
 
  const daysInMonth = (month: number, year: number) => new Date(year, month + 1, 0).getDate();
  const firstDayIndex = (month: number, year: number) => new Date(year, month, 1).getDay();
@@ -169,13 +160,22 @@ export default function ExamHubPage() {
  const matchesCat = categoryFilter === 'All' || e.category === categoryFilter;
  return matchesQuery && matchesCat;
  });
- }, [query, categoryFilter]);
+ }, [query, categoryFilter, exams]);
 
  const calculateDays = (dateStr: string) => {
+ if (!dateStr || dateStr.toLowerCase().includes('awaiting') || dateStr.toLowerCase().includes('tba')) return null;
  const target = new Date(dateStr);
+ if (Number.isNaN(target.getTime())) return null;
  const now = new Date();
  const diff = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
  return diff > 0 ? diff : 0;
+ };
+
+ const formatDate = (dateStr: string) => {
+   const date = new Date(dateStr);
+   return Number.isNaN(date.getTime())
+     ? dateStr
+     : date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
  };
 
  const categoryColor: Record<string, string> = {
@@ -275,7 +275,7 @@ export default function ExamHubPage() {
  { label: 'Exam Date', date: exam.importantDates.examStart },
  { label: 'Result Expected', date: exam.importantDates.resultExpected },
  ].map(e => ({ ...e, days: calculateDays(e.date) }))
- .filter(e => e.days > 0)
+ .filter((e): e is typeof e & { days: number } => e.days !== null && e.days > 0)
  .sort((a, b) => a.days - b.days);
 
  const nextMilestone = nextEvents[0];
@@ -301,8 +301,8 @@ export default function ExamHubPage() {
  ].map(({ label, value }) => (
  <div key={label} className="bg-[#F6F7FB] rounded-xl p-3 border border-[#E3E8EF] font-sans text-center">
  <div className="text-[9px] font-bold text-[#9DA6B4] uppercase tracking-wider mb-1 truncate">{label}</div>
- <div className="text-xl font-black text-[#0A2540]">{value}</div>
- <div className="text-[9px] text-[#697386]">days left</div>
+ <div className="text-xl font-black text-[#0A2540]">{value ?? '—'}</div>
+ <div className="text-[9px] text-[#697386]">{value === null ? 'not confirmed' : 'days left'}</div>
  </div>
  ))}
  </div>
@@ -529,6 +529,11 @@ export default function ExamHubPage() {
  </div>
 
  {/* Exam Directory list */}
+ {examLoadError && (
+ <div role="alert" className="sz-card p-4 text-sm text-red-700 border border-red-200">
+ {examLoadError}
+ </div>
+ )}
  {filteredExams.length === 0 ? (
  <div className="sz-card p-12 text-center bg-white font-sans text-sm text-[#697386]">
  No exams match your search criteria. Try a different query.
@@ -570,10 +575,15 @@ export default function ExamHubPage() {
  <CalendarIcon size={14} className="text-black"/>
  </div>
  <div>
- <div className="text-[8px] font-bold text-[#9DA6B4] uppercase tracking-wider">Exam Date</div>
- <div className="font-extrabold text-[#0A2540]">
- {new Date(exam.importantDates.examStart).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+ <div className="text-[8px] font-bold text-[#9DA6B4] uppercase tracking-wider">
+ {exam.datesTentative ? 'Exam Date (Tentative)' : 'Exam Date'}
  </div>
+ <div className="font-extrabold text-[#0A2540]">{formatDate(exam.importantDates.examStart)}</div>
+ {exam.examDateNote && (
+ <div className="mt-1 max-w-[190px] line-clamp-2 text-[10px] leading-snug text-[#697386]">
+ {exam.examDateNote}
+ </div>
+ )}
  </div>
  </div>
  
@@ -591,10 +601,12 @@ export default function ExamHubPage() {
  </div>
 
  <div className="pt-4 border-t border-[#E3E8EF] flex items-center justify-between mt-auto font-sans">
- <a href={exam.officialWebsite} target="_blank"rel="noopener noreferrer"
+ {exam.officialWebsite && (
+ <a href={exam.officialWebsite} target="_blank" rel="noopener noreferrer"
  className="text-xs font-bold text-[#697386] hover:text-[#0A2540] flex items-center gap-1 transition-colors">
  Official Website <ExternalLink size={12} />
  </a>
+ )}
  <Link to={`/exams/${exam.id}`}
  className="text-xs font-extrabold text-black hover:text-[#4F47E5] flex items-center gap-0.5 transition-colors group-hover:underline underline-offset-2">
  View details <ArrowRight size={13} />
