@@ -13,7 +13,7 @@ const path = require('path');
 
 dotenv.config();
 
-const serviceAccountPath = path.join(__dirname, 'serviceAccountKey.json');
+const serviceAccountPath = path.resolve(__dirname, '..', '..', 'serviceAccountKey.json');
 if (!fs.existsSync(serviceAccountPath)) {
   console.error('serviceAccountKey.json not found. See Firebase Console > Project Settings > Service Accounts.');
   process.exit(1);

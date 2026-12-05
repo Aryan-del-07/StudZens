@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "npm run client",
     "client": "npm run dev --workspace=@studzens/frontend",
-    "seed": "node seed-firestore.js",
-    "seed:firestore": "node seed-firestore.js",
+    "seed": "node firebase/backend/seed-firestore.js",
+    "seed:firestore": "node firebase/backend/seed-firestore.js",
     "build": "npm run build --workspace=@studzens/frontend",
     "lint": "npm run lint --workspace=@studzens/frontend"
   },

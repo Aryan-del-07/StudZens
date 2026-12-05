@@ -256,7 +256,7 @@ VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
 ```
 
 #### 4️⃣ Deploy Firestore Security Rules
-Copy contents from `firestore.rules` to **Firebase Console → Firestore Database → Rules** and click **Publish**.
+Copy contents from `firebase/database/firestore.rules` to **Firebase Console → Firestore Database → Rules** and click **Publish**.
 
 #### 5️⃣ Start Development Server
 ```bash
@@ -302,10 +302,15 @@ The application will be available at:
 studzens/
 ├── .env                          # Environment variables (Firebase config)
 ├── .gitignore                    # Git ignore rules
-├── firestore.rules               # Firestore security rules
 ├── package.json                  # Root package.json (workspaces)
 ├── README.md                     # This file
 ├── vercel.json                   # Vercel deployment config
+├── firebase/
+│   ├── backend/
+│   │   ├── functions/             # Firebase Functions source
+│   │   └── seed-firestore.js      # Firestore seed script
+│   └── database/
+│       └── firestore.rules        # Firestore security rules
 │
 └── frontend/                     # React + Vite application
     ├── .env.local                # Local environment variables
